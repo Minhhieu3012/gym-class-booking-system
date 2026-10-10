@@ -9,22 +9,22 @@
 
 ---
 
-## 📖 Overview
+## Overview
 
 **Gym Class Booking & Trainer Chat System** is a web application designed to help gyms manage their core operations, including group class scheduling and booking, 1-on-1 personal training (PT) sessions, membership packages and simulated transactions, attendance tracking, reviews, and real-time communication between members and trainers throughout their training sessions.
 
 The system follows a Layered Architecture organized by business domains, with a focus on maintainability, scalability, and practical use in small- to medium-sized gym environments.
 
-## ✨ Key Features
+## Key Features
 
-### 👤 Guest
+### Guest
 
 - View gym information and available class types.
 - View trainer profiles and professional information.
 - Register a new Member account.
 - Account validation and duplicate email checking.
 
-### 🧑 Member
+### Member
 
 - **Authentication & Profile:** Log in, reset/change password, and manage personal profile information.
 - **Membership Packages:** Browse available packages, purchase packages through simulated payments, and view active membership information.
@@ -36,7 +36,7 @@ The system follows a Layered Architecture organized by business domains, with a 
 - **Reviews & Ratings:** Submit reviews and ratings for completed training sessions.
 - **Notifications:** Receive and view system notifications related to bookings and other activities.
 
-### 🏋️ Trainer
+### Trainer
 
 - **Profile Management:** Manage trainer profile and professional information.
 - **Availability Management:** Create and manage available training time slots.
@@ -46,7 +46,7 @@ The system follows a Layered Architecture organized by business domains, with a 
 - **Real-time Communication:** Communicate with members through the chat system.
 - **Progress Tracking:** Create and manage private progress notes for assigned members.
 
-### 🛠️ Admin
+### Admin
 
 - **User Management:** Manage Member and Trainer accounts and account status.
 - **Class Management:** Manage gym classes, class types, and schedules.
@@ -56,7 +56,7 @@ The system follows a Layered Architecture organized by business domains, with a 
 - **Review Moderation:** Manage and moderate member reviews.
 - **Reports & Analytics:** View system statistics and operational analytics through the Admin dashboard.
 
-## 🏗️ System Architecture
+## System Architecture
 
 The system follows a **Layered Architecture**:
 
@@ -74,11 +74,11 @@ The source code follows a **domain-driven package breakdown**, with each module 
 Main module:
 `auth` · `user` · `trainer` · `room` · `class` · `booking` · `membership` · `payment` · `attendance` · `review` · `progress` · `chat` · `notification` · `admin`
 
-### 💬 Real-time Chat Architecture
+### Real-time Chat Architecture
 
 The system uses **Spring WebSocket + STOMP** to enable real-time messaging between Members and Trainers, along with a notification mechanism to notify users when new messages are received.
 
-## 📸 Screenshots
+## Screenshots
 
 ### Landing Page
 
@@ -100,15 +100,15 @@ The system uses **Spring WebSocket + STOMP** to enable real-time messaging betwe
 
 ![Real-time Chat](docs/screenshots/chat.png)
 
-## 🎨 UI/UX Design
+## Reference Design
 
 - [Figma Design](https://www.figma.com/design/l3bnjnSnigQO5LNHhPFgzY/Gym-Class-Booking---Trainer-Chat-System?node-id=2-1118&t=K3K3vGYPoEu0EWc7-1)
 
-## 📐 UML & System Diagrams
+## UML & System Diagrams
 
 - [Draw.io Link](https://drive.google.com/file/d/1z8dWa-pZpoLJ2EKvIMjTzN-pH0muALov/view?usp=sharing)
 
-## 🗄️ Database Design
+## Database Design
 
 The database consists of 15 main entities:
 
@@ -124,7 +124,7 @@ Detailed ERD, Data Dictionary, Use Case Specifications, Sequence Diagrams, Activ
 | GymClass           | `Scheduled` → `Full` → `Completed` / `Cancelled`                             |
 | User Account       | `Pending` → `Active` → `Locked` / `Rejected`                                 |
 
-## 🧰 Technology Stack
+## Technology Stack
 
 | Component          | Technology                                 |
 | ------------------ | ------------------------------------------ |
@@ -137,7 +137,7 @@ Detailed ERD, Data Dictionary, Use Case Specifications, Sequence Diagrams, Activ
 | Build & VCS        | Maven/Gradle, Git                          |
 | Deployment         | Docker                                     |
 
-## 🚀 Getting Started
+## Getting Started
 
 ### Prerequisites
 
@@ -242,6 +242,6 @@ postman_collection.json
 
 Import this file into **Postman** to test the available REST API endpoints.
 
-## 📄 License
+## License
 
 This project is developed for educational.
