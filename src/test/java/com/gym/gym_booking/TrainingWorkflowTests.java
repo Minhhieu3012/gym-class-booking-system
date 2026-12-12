@@ -5,7 +5,11 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Import;
+import org.springframework.context.annotation.Primary;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
@@ -13,6 +17,10 @@ import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Clock;
+import java.time.Instant;
+import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -27,7 +35,22 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @SpringBootTest
 @AutoConfigureMockMvc
 @Transactional
+@Import(TrainingWorkflowTests.FixedClockConfiguration.class)
 class TrainingWorkflowTests {
+
+    private static final Clock FIXED_CLOCK =
+            Clock.fixed(Instant.parse("2024-03-09T17:00:00Z"), ZoneId.of("America/New_York"));
+    // The spring-forward transition makes this local time 25 wall-clock hours after the fixed clock.
+    private static final LocalDateTime CANCELLATION_CUTOFF = LocalDateTime.parse("2024-03-10T13:00:00");
+
+    @TestConfiguration(proxyBeanMethods = false)
+    static class FixedClockConfiguration {
+        @Bean
+        @Primary
+        Clock fixedClock() {
+            return FIXED_CLOCK;
+        }
+    }
 
     @Autowired
     private MockMvc mvc;
@@ -118,6 +141,77 @@ class TrainingWorkflowTests {
                 member, "{\"cancelReason\":\"Reason from browser\"}")
                 .andExpect(status().isOk()).andExpect(jsonPath("$.cancellationReason").value("Reason from browser"));
         send(patch("/class-bookings/{id}/cancel", second).param("reason", "Legacy reason"), otherMember, null)
+                .andExpect(status().isOk()).andExpect(jsonPath("$.cancellationReason").value("Legacy reason"));
+    }
+
+    @Test
+    void memberCanCancelClassAtExactlyTwentyFourHours() throws Exception {
+        long booking = classBooking(member, enrollment, "CONFIRMED");
+        moveClassTo(CANCELLATION_CUTOFF);
+
+        send(patch("/class-bookings/{id}/cancel", booking), member, null)
+                .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("CANCELLED"));
+    }
+
+    @Test
+    void memberCannotCancelClassInsideTwentyFourHours() throws Exception {
+        long booking = classBooking(member, enrollment, "CONFIRMED");
+        moveClassTo(CANCELLATION_CUTOFF.minusSeconds(1));
+
+        send(patch("/class-bookings/{id}/cancel", booking), member, null)
+                .andExpect(status().isBadRequest());
+
+        assertThat(remaining(enrollment)).isEqualTo(4);
+        assertThat(jdbc.queryForObject("SELECT current_count FROM gym_classes WHERE id = ?", Integer.class, classId))
+                .isEqualTo(1);
+        assertThat(jdbc.queryForObject("SELECT status FROM class_bookings WHERE id = ?", String.class, booking))
+                .isEqualTo("CONFIRMED");
+    }
+
+    @Test
+    void memberCanCancelPtAtExactlyTwentyFourHoursAndReadThePersistedReason() throws Exception {
+        long booking = personalBooking(member, enrollment, "CONFIRMED");
+        jdbc.update("UPDATE member_packages SET sessions_remaining = 4 WHERE id = ?", enrollment);
+        movePtTo(booking, CANCELLATION_CUTOFF);
+
+        send(get("/pt-bookings/me/{id}", booking), member, null)
+                .andExpect(status().isOk()).andExpect(jsonPath("$.cancellationReason").doesNotExist());
+        send(patch("/pt-bookings/{id}/cancel", booking), member,
+                "{\"reason\":\"Legacy reason\",\"cancelReason\":\" Change of plans \"}")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("CANCELLED"))
+                .andExpect(jsonPath("$.cancellationReason").value("Change of plans"));
+
+        entityManager.flush();
+        entityManager.clear();
+        assertThat(remaining(enrollment)).isEqualTo(5);
+        assertThat(ptSlotStatus(booking)).isEqualTo("AVAILABLE");
+        assertThat(jdbc.queryForObject("SELECT cancellation_reason FROM pt_bookings WHERE id = ?", String.class, booking))
+                .isEqualTo("Change of plans");
+        send(get("/pt-bookings/me/{id}", booking), member, null)
+                .andExpect(status().isOk()).andExpect(jsonPath("$.cancellationReason").value("Change of plans"));
+    }
+
+    @Test
+    void memberCannotCancelPtInsideTwentyFourHours() throws Exception {
+        long booking = personalBooking(member, enrollment, "PENDING");
+        jdbc.update("UPDATE member_packages SET sessions_remaining = 4 WHERE id = ?", enrollment);
+        movePtTo(booking, CANCELLATION_CUTOFF.minusSeconds(1));
+
+        send(patch("/pt-bookings/{id}/cancel", booking), member, "{\"cancelReason\":\"Change of plans\"}")
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("DEADLINE_EXCEEDED"));
+
+        assertThat(remaining(enrollment)).isEqualTo(4);
+        assertThat(jdbc.queryForObject("SELECT status FROM pt_bookings WHERE id = ?", String.class, booking))
+                .isEqualTo("PENDING");
+        assertThat(ptSlotStatus(booking)).isEqualTo("BOOKED");
+    }
+
+    @Test
+    void ptCancellationSupportsLegacyJsonReason() throws Exception {
+        long booking = personalBooking(member, enrollment, "PENDING");
+
+        send(patch("/pt-bookings/{id}/cancel", booking), member, "{\"reason\":\"Legacy reason\"}")
                 .andExpect(status().isOk()).andExpect(jsonPath("$.cancellationReason").value("Legacy reason"));
     }
 
@@ -374,6 +468,25 @@ class TrainingWorkflowTests {
                     trainer_time_slot_id, member_package_id)
                 VALUES ('QA training', ?, 'NOT_MARKED', now(), ?, ?, ?, ?) RETURNING id
                 """, bookingStatus, actor.id(), trainer.id(), slot, memberPackage);
+    }
+
+    private void moveClassTo(LocalDateTime start) {
+        jdbc.update("UPDATE gym_classes SET start_time = ?, end_time = ? WHERE id = ?",
+                start, start.plusHours(1), classId);
+    }
+
+    private void movePtTo(long booking, LocalDateTime start) {
+        jdbc.update("""
+                UPDATE trainer_time_slots SET start_time = ?, end_time = ?
+                WHERE id = (SELECT trainer_time_slot_id FROM pt_bookings WHERE id = ?)
+                """, start, start.plusHours(1), booking);
+    }
+
+    private String ptSlotStatus(long booking) {
+        return jdbc.queryForObject("""
+                SELECT slot.status FROM trainer_time_slots slot
+                JOIN pt_bookings booking ON booking.trainer_time_slot_id = slot.id WHERE booking.id = ?
+                """, String.class, booking);
     }
 
     private int remaining(long memberPackage) {

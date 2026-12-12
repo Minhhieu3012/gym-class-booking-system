@@ -25,6 +25,8 @@ public class PTBookingResponseDTO {
 
     private String rejectReason;
 
+    private String cancellationReason;
+
     private PTBookingStatus status;
 
     private AttendanceStatus attendanceStatus;

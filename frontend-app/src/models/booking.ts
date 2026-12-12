@@ -89,6 +89,7 @@ export interface PTBooking {
   rejectReason?: string | null;
   bookedAt: string;
   cancelledAt?: string | null;
+  cancellationReason?: string | null;
   attendanceStatus: AttendanceStatus;
   status: PTBookingStatus;
 }

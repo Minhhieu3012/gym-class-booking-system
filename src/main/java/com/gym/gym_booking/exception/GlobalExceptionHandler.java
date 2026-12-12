@@ -79,6 +79,9 @@ public class GlobalExceptionHandler {
         response.put("error", HttpStatus.valueOf(ex.getStatusCode().value()).getReasonPhrase());
         response.put("message", ex.getReason());
         response.put("path", request.getRequestURI());
+        if (ex instanceof PTBookingCancellationDeadlineException) {
+            response.put("code", "DEADLINE_EXCEEDED");
+        }
         return ResponseEntity.status(ex.getStatusCode()).body(response);
     }
 

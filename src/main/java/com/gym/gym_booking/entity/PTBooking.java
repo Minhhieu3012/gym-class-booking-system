@@ -28,6 +28,9 @@ public class PTBooking {
     @Column(name = "reject_reason", columnDefinition = "TEXT")
     private String rejectReason;
 
+    @Column(name = "cancellation_reason", length = 1000)
+    private String cancellationReason;
+
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)
     private PTBookingStatus status;

@@ -12,6 +12,7 @@ import com.gym.gym_booking.enums.PTBookingStatus;
 import com.gym.gym_booking.enums.TimeSlotStatus;
 import com.gym.gym_booking.enums.UserRole;
 import com.gym.gym_booking.enums.UserStatus;
+import com.gym.gym_booking.exception.PTBookingCancellationDeadlineException;
 import com.gym.gym_booking.repository.MemberPackageRepository;
 import com.gym.gym_booking.repository.PTBookingRepository;
 import com.gym.gym_booking.repository.TrainerTimeSlotRepository;
@@ -24,8 +25,12 @@ import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 
 @Service
 public class PTBookingServiceImpl implements PTBookingService {
@@ -35,19 +40,22 @@ public class PTBookingServiceImpl implements PTBookingService {
     private final MemberPackageRepository memberPackageRepository;
     private final UserRepository userRepository;
     private final com.gym.gym_booking.service.NotificationService notificationService;
+    private final Clock bookingClock;
 
     public PTBookingServiceImpl(
             PTBookingRepository ptBookingRepository,
             TrainerTimeSlotRepository trainerTimeSlotRepository,
             MemberPackageRepository memberPackageRepository,
             UserRepository userRepository,
-            com.gym.gym_booking.service.NotificationService notificationService
+            com.gym.gym_booking.service.NotificationService notificationService,
+            Clock bookingClock
     ) {
         this.ptBookingRepository = ptBookingRepository;
         this.trainerTimeSlotRepository = trainerTimeSlotRepository;
         this.memberPackageRepository = memberPackageRepository;
         this.userRepository = userRepository;
         this.notificationService = notificationService;
+        this.bookingClock = bookingClock;
     }
 
     @Override
@@ -408,20 +416,24 @@ public class PTBookingServiceImpl implements PTBookingService {
             );
         }
 
-        if (!booking.getTrainerTimeSlot().getStartTime()
-                .isAfter(LocalDateTime.now())) {
-
-            throw new RuntimeException(
+        Instant now = bookingClock.instant();
+        ZoneId bookingZone = bookingClock.getZone();
+        Instant startTime = booking.getTrainerTimeSlot().getStartTime().atZone(bookingZone).toInstant();
+        if (!startTime.isAfter(now)) {
+            throw new PTBookingCancellationDeadlineException(
                     "Cannot cancel a booking after its time slot has started"
             );
         }
 
-        String reason = null;
+        if (startTime.isBefore(now.plus(Duration.ofHours(24)))) {
+            throw new PTBookingCancellationDeadlineException(
+                    "Cannot cancel booking less than 24 hours before start time"
+            );
+        }
 
-        if (request != null
-                && request.getReason() != null) {
-
-            reason = request.getReason().trim();
+        String reason = request == null ? null : request.requestedReason();
+        if (reason != null) {
+            reason = reason.trim();
 
             if (reason.length() > 1000) {
                 throw new RuntimeException(
@@ -431,7 +443,8 @@ public class PTBookingServiceImpl implements PTBookingService {
         }
 
         booking.setStatus(PTBookingStatus.CANCELLED);
-        booking.setCancelledAt(LocalDateTime.now());
+        booking.setCancelledAt(LocalDateTime.ofInstant(now, bookingZone));
+        booking.setCancellationReason(reason == null || reason.isEmpty() ? null : reason);
 
         restoreMemberPackage(booking);
         releaseTimeSlot(booking);
@@ -690,6 +703,7 @@ public class PTBookingServiceImpl implements PTBookingService {
                 .sessionNote(booking.getSessionNote())
                 .healthNote(booking.getHealthNote())
                 .rejectReason(booking.getRejectReason())
+                .cancellationReason(booking.getCancellationReason())
                 .status(booking.getStatus())
                 .attendanceStatus(
                         booking.getAttendanceStatus()

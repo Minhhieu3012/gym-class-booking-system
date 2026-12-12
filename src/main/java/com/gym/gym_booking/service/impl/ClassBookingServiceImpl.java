@@ -20,8 +20,12 @@ import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 
 @Service
 public class ClassBookingServiceImpl implements ClassBookingService {
@@ -31,19 +35,22 @@ public class ClassBookingServiceImpl implements ClassBookingService {
     private final MemberPackageRepository memberPackageRepository;
     private final UserRepository userRepository;
     private final com.gym.gym_booking.service.NotificationService notificationService;
+    private final Clock bookingClock;
 
     public ClassBookingServiceImpl(
             ClassBookingRepository classBookingRepository,
             GymClassRepository gymClassRepository,
             MemberPackageRepository memberPackageRepository,
             UserRepository userRepository,
-            com.gym.gym_booking.service.NotificationService notificationService
+            com.gym.gym_booking.service.NotificationService notificationService,
+            Clock bookingClock
     ) {
         this.classBookingRepository = classBookingRepository;
         this.gymClassRepository = gymClassRepository;
         this.memberPackageRepository = memberPackageRepository;
         this.userRepository = userRepository;
         this.notificationService = notificationService;
+        this.bookingClock = bookingClock;
     }
 
     // =========================================================
@@ -464,13 +471,14 @@ public class ClassBookingServiceImpl implements ClassBookingService {
         GymClass gymClass =
                 booking.getGymClass();
 
-        LocalDateTime now =
-                LocalDateTime.now();
+        Instant now = bookingClock.instant();
+        ZoneId bookingZone = bookingClock.getZone();
+        Instant start = gymClass.getStartTime().atZone(bookingZone).toInstant();
 
         /*
          * Không cho cancel sau khi class bắt đầu.
          */
-        if (!gymClass.getStartTime().isAfter(now)) {
+        if (!start.isAfter(now)) {
             throw new RuntimeException(
                     "Cannot cancel a booking after class has started"
             );
@@ -485,6 +493,10 @@ public class ClassBookingServiceImpl implements ClassBookingService {
             throw new RuntimeException(
                     "Cannot cancel booking of this class"
             );
+        }
+
+        if (start.isBefore(now.plus(Duration.ofHours(24)))) {
+            throw new RuntimeException("Cannot cancel booking less than 24 hours before start time");
         }
 
         /*
@@ -560,7 +572,7 @@ public class ClassBookingServiceImpl implements ClassBookingService {
                 AttendanceStatus.NOT_MARKED
         );
 
-        booking.setCancelledAt(now);
+        booking.setCancelledAt(LocalDateTime.ofInstant(now, bookingZone));
 
         booking.setCancellationReason(
                 cancellationReason
