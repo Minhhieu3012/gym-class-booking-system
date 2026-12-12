@@ -16,6 +16,8 @@ import java.time.LocalDateTime;
 public class ProgressNoteResponseDTO {
     private Long id;
     private Long memberId;
+    private String memberName;
+    private Long trainerId;
     private String content;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;

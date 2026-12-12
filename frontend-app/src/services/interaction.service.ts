@@ -44,15 +44,19 @@ export interface NotificationItem {
 
 export interface ReviewItem extends Review {}
 
+export interface ProgressNoteMember {
+  id: number;
+  fullName: string;
+}
+
 export interface ProgressNoteItem {
   id: number;
   content: string;
   createdAt: string;
   updatedAt: string;
-  memberId?: number;
-  member?: UserSummary;
-  trainer?: UserSummary;
-  message?: string;
+  memberId: number;
+  memberName: string;
+  trainerId: number;
 }
 
 export interface UnreadCountResponse {
@@ -135,6 +139,26 @@ export class InteractionService {
       "/notifications/reset",
     );
     return data;
+  }
+
+  async getProgressNoteMembers(): Promise<ProgressNoteMember[]> {
+    const { data } = await apiClient.get<ProgressNoteMember[]>("/progress-notes/members");
+    return data;
+  }
+
+  async getProgressNotes(memberId: number | undefined, page: number): Promise<PageResponse<ProgressNoteItem>> {
+    const url = memberId ? "/members/" + memberId + "/progress-notes" : "/progress-notes";
+    const { data } = await apiClient.get<PageResponse<ProgressNoteItem>>(url, { params: { page } });
+    return data;
+  }
+
+  async updateProgressNote(id: number, content: string): Promise<ProgressNoteItem> {
+    const { data } = await apiClient.patch<ProgressNoteItem>("/progress-notes/" + id, { content });
+    return data;
+  }
+
+  async deleteProgressNote(id: number): Promise<void> {
+    await apiClient.delete("/progress-notes/" + id);
   }
 
   async createProgressNote(

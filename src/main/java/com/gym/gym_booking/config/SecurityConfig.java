@@ -65,6 +65,9 @@ public class SecurityConfig {
                 .authorizeHttpRequests(auth -> auth
 
                         .requestMatchers(HttpMethod.POST, "/auth/register-admin").hasRole("ADMIN")
+                        .requestMatchers(HttpMethod.POST, "/reviews").hasRole("MEMBER")
+                        .requestMatchers(HttpMethod.PATCH, "/reviews/**").hasRole("ADMIN")
+                        .requestMatchers("/progress-notes", "/progress-notes/**").authenticated()
                         .requestMatchers(
                                 "/auth/login",
                                 "/auth/register",
@@ -92,8 +95,6 @@ public class SecurityConfig {
                                 "/reviews/**",
                                 "/notifications",
                                 "/notifications/**",
-                                "/progress-notes",
-                                "/progress-notes/**",
                                 "/ws",
                                 "/ws/**"
                         ).permitAll()

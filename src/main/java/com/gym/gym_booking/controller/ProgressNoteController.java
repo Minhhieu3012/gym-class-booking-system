@@ -1,77 +1,77 @@
 package com.gym.gym_booking.controller;
 
 import com.gym.gym_booking.dto.progress_note.CreateProgressNoteRequestDTO;
+import com.gym.gym_booking.dto.progress_note.ProgressNoteMemberDTO;
 import com.gym.gym_booking.dto.progress_note.ProgressNoteResponseDTO;
-import com.gym.gym_booking.entity.ProgressNote;
-import com.gym.gym_booking.entity.User;
-import com.gym.gym_booking.repository.ProgressNoteRepository;
-import com.gym.gym_booking.repository.UserRepository;
+import com.gym.gym_booking.dto.progress_note.UpdateProgressNoteRequestDTO;
+import com.gym.gym_booking.service.ProgressNoteService;
 import jakarta.validation.Valid;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.web.PageableDefault;
 import org.springframework.http.HttpStatus;
-import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.*;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.Authentication;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.ResponseStatus;
+import org.springframework.web.bind.annotation.RestController;
 
-import java.time.LocalDateTime;
-import java.util.Optional;
+import java.util.List;
 
 @RestController
-@RequestMapping("/progress-notes")
 public class ProgressNoteController {
 
-    private final ProgressNoteRepository progressNoteRepository;
-    private final UserRepository userRepository;
-    private final com.gym.gym_booking.service.NotificationService notificationService;
+    private final ProgressNoteService notes;
 
-    public ProgressNoteController(
-            ProgressNoteRepository progressNoteRepository,
-            UserRepository userRepository,
-            com.gym.gym_booking.service.NotificationService notificationService
-    ) {
-        this.progressNoteRepository = progressNoteRepository;
-        this.userRepository = userRepository;
-        this.notificationService = notificationService;
+    public ProgressNoteController(ProgressNoteService notes) {
+        this.notes = notes;
     }
 
-    @PostMapping
-    public ResponseEntity<ProgressNoteResponseDTO> createProgressNote(
-            @Valid @RequestBody CreateProgressNoteRequestDTO request
-    ) {
-        ProgressNote note = new ProgressNote();
-        note.setContent(request.getContent());
-        note.setCreatedAt(LocalDateTime.now());
-        note.setUpdatedAt(LocalDateTime.now());
+    @GetMapping("/progress-notes/members")
+    @PreAuthorize("hasRole('TRAINER')")
+    public List<ProgressNoteMemberDTO> getTrainingMembers(Authentication authentication) {
+        return notes.getTrainingMembers(authentication.getName());
+    }
 
-        Long savedId = System.currentTimeMillis();
-        if (request.getMemberId() != null) {
-            Optional<User> memberOpt = userRepository.findById(request.getMemberId());
-            if (memberOpt.isPresent()) {
-                note.setMember(memberOpt.get());
-                try {
-                    ProgressNote saved = progressNoteRepository.save(note);
-                    savedId = saved.getId();
-                } catch (Exception ignored) {
-                    // Fallback if db constraints differ
-                }
+    @GetMapping("/progress-notes")
+    @PreAuthorize("hasRole('TRAINER')")
+    public Page<ProgressNoteResponseDTO> getTrainerNotes(Authentication authentication,
+            @PageableDefault(size = 10, sort = {"createdAt", "id"}, direction = Sort.Direction.DESC) Pageable pageable) {
+        return notes.getTrainerNotes(authentication.getName(), pageable);
+    }
 
-                try {
-                    notificationService.createNotification(
-                            memberOpt.get(),
-                            "HLV vừa thêm ghi chú tiến độ buổi tập mới cho bạn: " + request.getContent(),
-                            com.gym.gym_booking.enums.NotificationType.TRAINER_NOTE
-                    );
-                } catch (Exception ignored) {}
-            }
-        }
+    @GetMapping("/members/{memberId}/progress-notes")
+    @PreAuthorize("hasAnyRole('MEMBER', 'TRAINER', 'ADMIN')")
+    public Page<ProgressNoteResponseDTO> getMemberNotes(Authentication authentication, @PathVariable Long memberId,
+            @PageableDefault(size = 10, sort = {"createdAt", "id"}, direction = Sort.Direction.DESC) Pageable pageable) {
+        return notes.getMemberNotes(authentication.getName(), memberId, pageable);
+    }
 
-        ProgressNoteResponseDTO response = ProgressNoteResponseDTO.builder()
-                .id(savedId)
-                .memberId(request.getMemberId())
-                .content(request.getContent())
-                .createdAt(LocalDateTime.now())
-                .updatedAt(LocalDateTime.now())
-                .message("Lưu ghi chú tiến độ thành công")
-                .build();
+    @PostMapping("/progress-notes")
+    @PreAuthorize("hasRole('TRAINER')")
+    @ResponseStatus(HttpStatus.CREATED)
+    public ProgressNoteResponseDTO create(Authentication authentication,
+            @Valid @RequestBody CreateProgressNoteRequestDTO request) {
+        return notes.create(authentication.getName(), request);
+    }
 
-        return ResponseEntity.status(HttpStatus.CREATED).body(response);
+    @PatchMapping("/progress-notes/{id}")
+    @PreAuthorize("hasRole('TRAINER')")
+    public ProgressNoteResponseDTO update(Authentication authentication, @PathVariable Long id,
+            @Valid @RequestBody UpdateProgressNoteRequestDTO request) {
+        return notes.update(authentication.getName(), id, request.content());
+    }
+
+    @DeleteMapping("/progress-notes/{id}")
+    @PreAuthorize("hasAnyRole('TRAINER', 'ADMIN')")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void delete(Authentication authentication, @PathVariable Long id) {
+        notes.delete(authentication.getName(), id);
     }
 }

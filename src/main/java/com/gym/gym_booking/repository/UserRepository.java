@@ -9,6 +9,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.util.List;
 import java.util.Optional;
 
 public interface UserRepository extends JpaRepository<User, Long> {
@@ -52,4 +53,26 @@ public interface UserRepository extends JpaRepository<User, Long> {
     Page<User> findByRole(UserRole role, Pageable pageable);
 
     Page<User> findByStatus(UserStatus status, Pageable pageable);
+
+    @Query("""
+        SELECT member FROM User member
+        WHERE member.role = com.gym.gym_booking.enums.UserRole.MEMBER
+          AND (:memberId IS NULL OR member.id = :memberId)
+          AND (
+            EXISTS (
+                SELECT 1 FROM ClassBooking booking
+                WHERE booking.member = member AND booking.gymClass.trainer.id = :trainerId
+                  AND booking.status IN (com.gym.gym_booking.enums.ClassBookingStatus.CONFIRMED,
+                                         com.gym.gym_booking.enums.ClassBookingStatus.COMPLETED)
+            ) OR EXISTS (
+                SELECT 1 FROM PTBooking booking
+                WHERE booking.member = member AND booking.trainer.id = :trainerId
+                  AND booking.status IN (com.gym.gym_booking.enums.PTBookingStatus.CONFIRMED,
+                                         com.gym.gym_booking.enums.PTBookingStatus.COMPLETED)
+            )
+          )
+        ORDER BY member.fullName, member.id
+        """)
+    List<User> findTrainingMembers(@Param("trainerId") Long trainerId, @Param("memberId") Long memberId);
+
 }
