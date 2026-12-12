@@ -244,6 +244,61 @@ class TrainingWorkflowTests {
                 """, title, offset, offset, status, classId);
     }
 
+
+    @Test
+    void analyticsUsesRecordedCapacityRevenueRatingsAndAttendance() throws Exception {
+        long complete = classBooking(member, enrollment, "COMPLETED");
+        classBooking(otherMember, otherEnrollment, "CONFIRMED");
+        long pt = personalBooking(member, enrollment, "COMPLETED");
+        jdbc.update("UPDATE gym_classes SET start_time = '2032-03-01 10:00', end_time = '2032-03-01 11:00' WHERE id = ?", classId);
+        jdbc.update("UPDATE pt_bookings SET attendance_status = 'PRESENT' WHERE id = ?", pt);
+        jdbc.update("""
+                UPDATE trainer_time_slots SET start_time = '2032-03-01 12:00', end_time = '2032-03-01 13:00'
+                WHERE id = (SELECT trainer_time_slot_id FROM pt_bookings WHERE id = ?)
+                """, pt);
+        jdbc.update("""
+                INSERT INTO reviews (member_id, class_booking_id, rating, hidden, created_at)
+                VALUES (?, ?, 4, false, '2032-03-02 12:00')
+                """, member.id(), complete);
+        jdbc.update("""
+                INSERT INTO reviews (member_id, pt_booking_id, rating, hidden, created_at)
+                VALUES (?, ?, 1, true, '2032-03-02 12:00')
+                """, member.id(), pt);
+        jdbc.update("""
+                INSERT INTO transactions (member_id, package_id, amount, status, payment_method, transaction_code, created_at, completed_at)
+                SELECT member_id, package_id, 150000, 'SUCCESS', 'MOCK', ?, '2032-02-28 12:00', '2032-03-01 23:00'
+                FROM member_packages WHERE id = ?
+                """, fixture, enrollment);
+        jdbc.update("""
+                INSERT INTO transactions (member_id, package_id, amount, status, payment_method, transaction_code, created_at, completed_at)
+                SELECT member_id, package_id, 30000, 'FAILED', 'MOCK', ?, '2032-03-01 12:00', '2032-03-01 12:00'
+                FROM member_packages WHERE id = ?
+                """, fixture + "-failed", enrollment);
+
+        send(get("/admin/analytics/top-performers").param("limit", "1")
+                        .param("from", "2032-03-01").param("to", "2032-03-01"), admin, null)
+                .andExpect(status().isOk()).andExpect(jsonPath("$.topClasses[0].classTitle").value(fixture))
+                .andExpect(jsonPath("$.topClasses[0].bookingCount").value(2))
+                .andExpect(jsonPath("$.topClasses[0].fillRate").value(40.0))
+                .andExpect(jsonPath("$.topTrainers[0].trainerId").value(trainer.id()))
+                .andExpect(jsonPath("$.topTrainers[0].avgRating").value(4.0))
+                .andExpect(jsonPath("$.topTrainers[0].totalPTSessions").value(1));
+
+        for (String period : java.util.List.of("DAILY", "WEEKLY", "MONTHLY")) {
+            send(get("/admin/analytics/trends").param("period", period)
+                            .param("from", "2032-03-01").param("to", "2032-03-01"), admin, null)
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.dataPoints[0].label").value(period.equals("MONTHLY") ? "Mar 2032" : "2032-03-01"))
+                    .andExpect(jsonPath("$.dataPoints[0].revenue").value(150000))
+                    .andExpect(jsonPath("$.dataPoints[0].attendanceCount").value(2));
+        }
+        send(get("/admin/analytics/trends").param("from", "2032-03-03").param("to", "2032-03-03"), admin, null)
+                .andExpect(status().isOk()).andExpect(jsonPath("$.dataPoints").isEmpty());
+        send(get("/admin/analytics/top-performers").param("from", "2032-03-03").param("to", "2032-03-03"), admin, null)
+                .andExpect(status().isOk()).andExpect(jsonPath("$.topClasses").isEmpty())
+                .andExpect(jsonPath("$.topTrainers").isEmpty());
+    }
+
     private ResultActions send(MockHttpServletRequestBuilder request, Actor actor, String body) throws Exception {
         if (body != null) {
             request.contentType(MediaType.APPLICATION_JSON).content(body);

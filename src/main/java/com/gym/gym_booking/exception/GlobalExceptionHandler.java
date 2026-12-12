@@ -1,6 +1,8 @@
 package com.gym.gym_booking.exception;
 
 import jakarta.servlet.http.HttpServletRequest;
+import org.springframework.web.servlet.NoHandlerFoundException;
+import org.springframework.web.servlet.resource.NoResourceFoundException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.MethodArgumentNotValidException;
@@ -78,6 +80,13 @@ public class GlobalExceptionHandler {
         response.put("message", ex.getReason());
         response.put("path", request.getRequestURI());
         return ResponseEntity.status(ex.getStatusCode()).body(response);
+    }
+
+    @ExceptionHandler({NoResourceFoundException.class, NoHandlerFoundException.class})
+    public ResponseEntity<Map<String, Object>> handleMissingRoute(HttpServletRequest request) {
+        return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of(
+                "timestamp", LocalDateTime.now(), "status", 404, "error", "Not Found",
+                "message", "Resource not found", "path", request.getRequestURI()));
     }
 
     @ExceptionHandler(RuntimeException.class)

@@ -1,6 +1,10 @@
 package com.gym.gym_booking.controller;
 
 import com.gym.gym_booking.entity.GymClass;
+import com.gym.gym_booking.service.AnalyticsReportService;
+import org.springframework.format.annotation.DateTimeFormat;
+import org.springframework.web.bind.annotation.RequestParam;
+import java.time.LocalDate;
 import com.gym.gym_booking.entity.Transaction;
 import com.gym.gym_booking.entity.User;
 import com.gym.gym_booking.enums.GymClassStatus;
@@ -29,6 +33,7 @@ import java.util.Map;
 public class AdminAnalyticsController {
 
     private final UserRepository userRepository;
+    private final AnalyticsReportService reports;
     private final GymClassRepository gymClassRepository;
     private final TransactionRepository transactionRepository;
     private final ClassBookingRepository classBookingRepository;
@@ -39,13 +44,30 @@ public class AdminAnalyticsController {
             GymClassRepository gymClassRepository,
             TransactionRepository transactionRepository,
             ClassBookingRepository classBookingRepository,
-            PTBookingRepository ptBookingRepository
+            PTBookingRepository ptBookingRepository,
+            AnalyticsReportService reports
     ) {
         this.userRepository = userRepository;
+        this.reports = reports;
         this.gymClassRepository = gymClassRepository;
         this.transactionRepository = transactionRepository;
         this.classBookingRepository = classBookingRepository;
         this.ptBookingRepository = ptBookingRepository;
+    }
+
+    @GetMapping("/top-performers")
+    public AnalyticsReportService.TopPerformers getTopPerformers(@RequestParam(defaultValue = "5") int limit,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {
+        return reports.topPerformers(limit, from, to);
+    }
+
+    @GetMapping("/trends")
+    public AnalyticsReportService.Trends getTrends(
+            @RequestParam(defaultValue = "MONTHLY") AnalyticsReportService.Period period,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {
+        return reports.trends(period, from, to);
     }
 
     @GetMapping("/overview")
