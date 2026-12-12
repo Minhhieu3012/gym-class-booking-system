@@ -131,7 +131,7 @@ public class PasswordResetService {
             throw invalidToken();
         }
 
-        User user = users.findByIdForPasswordReset(owners.get(0))
+        User user = users.findByIdForUpdate(owners.get(0))
                 .filter(account -> account.getStatus() == UserStatus.ACTIVE)
                 .orElseThrow(this::invalidToken);
         user.setPassword(encoder.encode(newPassword));

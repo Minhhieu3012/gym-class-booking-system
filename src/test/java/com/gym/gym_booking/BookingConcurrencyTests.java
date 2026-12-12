@@ -181,13 +181,88 @@ class BookingConcurrencyTests {
         assertThat(remaining(member)).isEqualTo(1);
     }
 
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void simultaneousClassCreatesCannotShareATrainerOrRoom(boolean sameTrainer) throws Exception {
+        String adminEmail = fixture + "-admin@example.test";
+        createUser(adminEmail, "ADMIN");
+        long secondTrainer = sameTrainer ? trainerId : createUser(fixture + "-second-trainer@example.test", "TRAINER");
+        long secondRoom = sameTrainer
+                ? insert("INSERT INTO rooms (name, capacity, status) VALUES (?, 10, 'ACTIVE') RETURNING id", fixture + "-other")
+                : roomId;
+        LocalDateTime start = LocalDateTime.now().plusDays(7).withNano(0);
+        try {
+            List<String> results = runTogether(sameTrainer ? "users" : "rooms", sameTrainer ? trainerId : roomId, true,
+                    () -> scheduleClass(adminEmail, trainerId, roomId, start),
+                    () -> scheduleClass(adminEmail, secondTrainer, secondRoom, start));
+            assertThat(results).containsExactlyInAnyOrder("accepted", sameTrainer
+                    ? "Trainer already has another class at this time"
+                    : "Room is already occupied at this time");
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM gym_classes WHERE title = ?", Integer.class, fixture))
+                    .isEqualTo(1);
+        } finally {
+            jdbc.update("DELETE FROM gym_classes WHERE title = ?", fixture);
+            if (sameTrainer) {
+                jdbc.update("DELETE FROM rooms WHERE id = ?", secondRoom);
+            }
+        }
+    }
+
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void creatingAClassCannotRaceWithMovingOrRestoringAnotherClass(boolean restoring) throws Exception {
+        String adminEmail = fixture + "-admin@example.test";
+        createUser(adminEmail, "ADMIN");
+        long existing = createClass(5);
+        LocalDateTime start = LocalDateTime.now().plusDays(8).withNano(0);
+        var update = new com.gym.gym_booking.dto.gym_class.GymClassUpdateRequestDTO();
+        update.setStartTime(start);
+        update.setEndTime(start.plusHours(1));
+        if (restoring) {
+            jdbc.update("UPDATE gym_classes SET status = 'CANCELLED', start_time = ?, end_time = ? WHERE id = ?",
+                    start, start.plusHours(1), existing);
+        }
+        try {
+            List<String> results = runTogether("users", trainerId,
+                    () -> scheduleClass(adminEmail, trainerId, roomId, start),
+                    () -> restoring ? gymClasses.restoreClass(existing) : gymClasses.updateClass(existing, update));
+            assertThat(results).containsExactlyInAnyOrder("accepted", "Trainer already has another class at this time");
+            assertThat(jdbc.queryForObject("""
+                    SELECT count(*) FROM gym_classes
+                    WHERE trainer_id = ? AND start_time = ? AND status <> 'CANCELLED'
+                    """, Integer.class, trainerId, start)).isEqualTo(1);
+        } finally {
+            jdbc.update("DELETE FROM gym_classes WHERE title = ? AND id <> ?", fixture, existing);
+        }
+    }
+
+    private Object scheduleClass(String email, long trainer, long room, LocalDateTime start) {
+        var request = new com.gym.gym_booking.dto.gym_class.GymClassRequestDTO();
+        request.setTitle(fixture);
+        request.setClassTypeId(classTypeId);
+        request.setTrainerId(trainer);
+        request.setRoomId(room);
+        request.setMaxCapacity(5);
+        request.setStartTime(start);
+        request.setEndTime(start.plusHours(1));
+        return asUser(email, () -> gymClasses.createClass(request));
+    }
+
     private List<String> runTogether(String table, long id, Supplier<?> first, Supplier<?> second) throws Exception {
+        return runTogether(table, id, false, first, second);
+    }
+
+    private List<String> runTogether(String table, long id, boolean blockForeignKeys, Supplier<?> first,
+            Supplier<?> second) throws Exception {
         ExecutorService executor = Executors.newFixedThreadPool(2);
         List<Future<String>> results = new ArrayList<>(2);
         try {
             transactions.executeWithoutResult(status -> {
                 // Park both transactions on the same fixture row until they reach the contention point.
-                jdbc.queryForObject("SELECT id FROM " + table + " WHERE id = ? FOR NO KEY UPDATE", Long.class, id);
+                String lock = blockForeignKeys ? " FOR UPDATE" : " FOR NO KEY UPDATE";
+                jdbc.queryForObject("SELECT id FROM " + table + " WHERE id = ?" + lock, Long.class, id);
                 results.add(executor.submit(() -> attempt(first)));
                 results.add(executor.submit(() -> attempt(second)));
                 long deadline = System.nanoTime() + Duration.ofSeconds(10).toNanos();
@@ -248,8 +323,12 @@ class BookingConcurrencyTests {
     }
 
     private <T> T asMember(Member member, Supplier<T> action) {
+        return asUser(member.email(), action);
+    }
+
+    private <T> T asUser(String email, Supplier<T> action) {
         SecurityContextHolder.getContext().setAuthentication(
-                UsernamePasswordAuthenticationToken.authenticated(member.email(), null, List.of()));
+                UsernamePasswordAuthenticationToken.authenticated(email, null, List.of()));
         try {
             return action.get();
         } finally {

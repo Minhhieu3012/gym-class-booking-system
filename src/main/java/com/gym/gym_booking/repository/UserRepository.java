@@ -24,7 +24,7 @@ public interface UserRepository extends JpaRepository<User, Long> {
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT account FROM User account WHERE account.id = :id")
-    Optional<User> findByIdForPasswordReset(@Param("id") Long id);
+    Optional<User> findByIdForUpdate(@Param("id") Long id);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT account FROM User account WHERE account.email = :email")
