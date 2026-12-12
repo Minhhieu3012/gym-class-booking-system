@@ -222,6 +222,28 @@ class TrainingWorkflowTests {
                 .andExpect(jsonPath("$.content[?(@.id == " + review + ")]").isNotEmpty());
     }
 
+
+    @Test
+    void scheduleListsRealOverlapsAndIgnoresAdjacentAndCancelledClasses() throws Exception {
+        copySchedule("Overlap", 30, "SCHEDULED");
+        copySchedule("Adjacent", 60, "SCHEDULED");
+        copySchedule("Cancelled", 20, "CANCELLED");
+        send(get("/admin/classes/conflicts"), admin, null)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.conflicts[?(@.firstClassId == " + classId + ")].type")
+                        .value(org.hamcrest.Matchers.containsInAnyOrder("ROOM_OVERLAP", "TRAINER_OVERLAP")));
+    }
+
+    private void copySchedule(String title, int offset, String status) {
+        jdbc.update("""
+                INSERT INTO gym_classes(title, max_capacity, current_count, start_time, end_time,
+                    status, class_type_id, trainer_id, room_id, created_by)
+                SELECT ?, max_capacity, 0, start_time + (? * interval '1 minute'), end_time + (? * interval '1 minute'),
+                    ?, class_type_id, trainer_id, room_id, created_by
+                FROM gym_classes WHERE id = ?
+                """, title, offset, offset, status, classId);
+    }
+
     private ResultActions send(MockHttpServletRequestBuilder request, Actor actor, String body) throws Exception {
         if (body != null) {
             request.contentType(MediaType.APPLICATION_JSON).content(body);

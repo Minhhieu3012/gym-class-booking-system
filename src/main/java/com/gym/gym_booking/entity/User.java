@@ -11,6 +11,7 @@ import lombok.Setter;
 import java.time.LocalDateTime;
 
 @Entity
+@org.hibernate.annotations.DynamicUpdate
 @Table(
     name = "users",
     uniqueConstraints = {
@@ -32,6 +33,9 @@ public class User {
 
     @Column(name = "password", nullable = false, length = 255)
     private String password;
+
+    @Column(name = "password_reset_version", length = 36)
+    private String passwordResetVersion;
 
     @Column(name = "full_name", nullable = false, length = 100)
     private String fullName;

@@ -16,6 +16,7 @@ import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class UserServiceImpl implements UserService {
@@ -55,6 +56,7 @@ public class UserServiceImpl implements UserService {
     }
 
     @Override
+    @Transactional
     public UserResponseDTO updateMyProfile(
             UpdateProfileRequestDTO request
     ) {
@@ -87,11 +89,14 @@ public class UserServiceImpl implements UserService {
     }
 
     @Override
+    @Transactional
     public void changePassword(
             ChangePasswordRequestDTO request
     ) {
 
-        User user = getCurrentUser();
+        String email = SecurityContextHolder.getContext().getAuthentication().getName();
+        User user = userRepository.findByEmailForPasswordUpdate(email)
+                .orElseThrow(() -> new RuntimeException("User not found"));
 
         // Check current password
         if (!passwordEncoder.matches(
@@ -156,6 +161,7 @@ public class UserServiceImpl implements UserService {
                 .map(UserMapper::toResponse);
     }
     @Override
+    @Transactional
     public UserResponseDTO updateUserStatus(
             Long userId,
             UserStatusUpdateRequestDTO request

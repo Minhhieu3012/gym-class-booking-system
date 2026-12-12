@@ -238,6 +238,12 @@ The Vite development server will start at the URL displayed in the terminal, typ
 http://localhost:5173
 ```
 
+#### Password Recovery
+
+Set `SPRING_MAIL_HOST`, `SPRING_MAIL_PORT`, and `GYM_PASSWORD_RESET_FROM` to enable password recovery emails. Configure the SMTP provider’s credentials and TLS with Spring Mail properties. Set `GYM_PASSWORD_RESET_PUBLIC_URL` to the frontend HTTPS reset page. Local QA can use Mailpit and `http://localhost:5173/reset-password`.
+
+Recovery links expire after 20 minutes, work once and invalidate previously issued tokens for subsequent API requests and chat connections. Without a mail host and sender, the public request still shows the generic acknowledgement and no email is sent.
+
 #### API Testing
 
 The project includes a Postman collection:

@@ -279,7 +279,7 @@ Public
 
 ```json
 {
-  "message": "If the email is registered, a password reset instruction has been sent."
+  "message": "If the email is registered, password reset instructions will be sent."
 }
 ```
 
@@ -303,8 +303,8 @@ Public
 
 ```json
 {
-  "token": "reset-token-uuid",
-  "newPassword": "newPassword123"
+  "token": "<token from the email link>",
+  "newPassword": "NewPassword123!"
 }
 ```
 
@@ -316,7 +316,7 @@ Public
 
 ```json
 {
-  "message": "Password has been reset successfully. You can now login with your new password."
+  "message": "Password reset successfully. You can now sign in."
 }
 ```
 
@@ -1358,7 +1358,7 @@ ADMIN
 
 ### Description
 
-Detect any overlapping room bookings or trainer double-bookings across all scheduled classes.
+Returns overlapping room or trainer schedules for SCHEDULED and FULL classes. Each pair can have one conflict per resource. Adjacent slots do not overlap.
 
 ### Success
 

@@ -10,6 +10,7 @@ import org.springframework.stereotype.Service;
 import javax.crypto.SecretKey;
 import java.nio.charset.StandardCharsets;
 import java.util.Date;
+import java.util.Objects;
 
 @Service
 public class JwtService {
@@ -38,6 +39,7 @@ public class JwtService {
         return Jwts.builder()
                 .subject(userDetails.getUsername())
                 .claim("type", "access")
+                .claim("passwordResetVersion", passwordResetVersion(userDetails))
                 .issuedAt(now)
                 .expiration(expiry)
                 .signWith(signingKey)
@@ -58,22 +60,21 @@ public class JwtService {
             UserDetails userDetails
     ) {
 
-        String username = extractUsername(token);
+        Claims claims = extractAllClaims(token);
 
         return userDetails.isEnabled()
                 && userDetails.isAccountNonLocked()
                 && userDetails.isAccountNonExpired()
                 && userDetails.isCredentialsNonExpired()
-                && username.equals(userDetails.getUsername())
-                && "access".equals(extractTokenType(token))
-                && !isTokenExpired(token);
+                && userDetails.getUsername().equals(claims.getSubject())
+                && "access".equals(claims.get("type", String.class))
+                && claims.getExpiration() != null
+                && !claims.getExpiration().before(new Date())
+                && Objects.equals(passwordResetVersion(userDetails), claims.get("passwordResetVersion", String.class));
     }
 
-    private boolean isTokenExpired(String token) {
-
-        return extractAllClaims(token)
-                .getExpiration()
-                .before(new Date());
+    private String passwordResetVersion(UserDetails details) {
+        return details instanceof CustomUserDetailsService.AccountDetails account ? account.passwordResetVersion() : null;
     }
 
     private Claims extractAllClaims(String token) {

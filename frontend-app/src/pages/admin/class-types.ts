@@ -532,7 +532,7 @@ function highlightActiveNav(): void {
 
   navLinks.forEach((link) => {
     const href = link.getAttribute("href");
-    if (href === currentPath || (currentPath === "/admin/class-types" && href === "/admin/class-types") || (currentPath === "/admin/classes" && href === "/admin/class-types")) {
+    if (href === currentPath || (currentPath === "/admin/class-types" && href === "/admin/class-types")) {
       link.classList.add("active", "text-white");
       link.classList.remove("text-secondary-emphasis");
     } else {
@@ -542,3 +542,10 @@ function highlightActiveNav(): void {
   });
 }
 
+
+export function initClassAdminShell(): void {
+  initNotification();
+  setupAdminProfile();
+  setupLogoutAction();
+  highlightActiveNav();
+}

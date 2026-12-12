@@ -1,4 +1,5 @@
 import template from "./forgot-password.html?raw";
+import { authService } from "../../services/auth.service";
 import { showToast } from "../../utils/toast";
 import "./forgot-password.css";
 
@@ -19,12 +20,13 @@ export function init(): void {
     return;
   }
 
-  form.addEventListener("submit", (e: Event) => {
+  form.addEventListener("submit", async (e: Event) => {
     e.preventDefault();
 
     const email = emailInput.value.trim();
-    if (!email) {
-      errorEl.textContent = "Vui lòng nhập địa chỉ email.";
+    if (submitBtn.disabled) return;
+    if (!emailInput.checkValidity()) {
+      errorEl.textContent = "Vui lòng nhập địa chỉ email hợp lệ.";
       errorEl.style.display = "block";
       successEl.style.display = "none";
       return;
@@ -36,8 +38,17 @@ export function init(): void {
     successEl.style.display = "none";
     successEl.textContent = "";
 
-    // Hiển thị thông báo tính năng đang phát triển
-    showToast("Tính năng sẽ được hoàn thiện trong thời gian sắp tới", "info");
+    submitBtn.disabled = true;
+    try {
+      await authService.forgotPassword({ email });
+      successEl.textContent = "Nếu email đã đăng ký, bạn sẽ nhận được liên kết đặt lại mật khẩu.";
+      successEl.style.display = "block";
+    } catch {
+      errorEl.textContent = "Không thể gửi yêu cầu. Vui lòng thử lại.";
+      errorEl.style.display = "block";
+    } finally {
+      submitBtn.disabled = false;
+    }
   });
 
   const helpLink = document.querySelector<HTMLAnchorElement>(
@@ -48,4 +59,3 @@ export function init(): void {
     showToast("Tính năng sẽ được hoàn thiện trong thời gian sắp tới", "info");
   });
 }
-

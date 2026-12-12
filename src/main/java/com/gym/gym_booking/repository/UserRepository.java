@@ -3,9 +3,11 @@ package com.gym.gym_booking.repository;
 import com.gym.gym_booking.entity.User;
 import com.gym.gym_booking.enums.UserRole;
 import com.gym.gym_booking.enums.UserStatus;
+import jakarta.persistence.LockModeType;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -17,6 +19,16 @@ public interface UserRepository extends JpaRepository<User, Long> {
     Optional<User> findByPhone(String phone);
 
     Optional<User> findByEmail(String email);
+
+    List<User> findAllByEmailIgnoreCase(String email);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT account FROM User account WHERE account.id = :id")
+    Optional<User> findByIdForPasswordReset(@Param("id") Long id);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT account FROM User account WHERE account.email = :email")
+    Optional<User> findByEmailForPasswordUpdate(@Param("email") String email);
 
     Optional<User> findByEmailAndStatus(String email, UserStatus status);
 
