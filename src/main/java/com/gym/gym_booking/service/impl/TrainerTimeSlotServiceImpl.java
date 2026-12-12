@@ -132,6 +132,8 @@ public class TrainerTimeSlotServiceImpl
                 request.getEndTime()
         );
 
+        lockTrainerSchedule(trainer.getId());
+
         if (!request.getStartTime().isAfter(LocalDateTime.now())) {
             throw new RuntimeException(
                     "Start time must be in the future"
@@ -214,6 +216,8 @@ public class TrainerTimeSlotServiceImpl
                         : slot.getEndTime();
 
         validateTime(startTime, endTime);
+
+        lockTrainerSchedule(trainer.getId());
 
         if (!startTime.isAfter(LocalDateTime.now())) {
             throw new RuntimeException(
@@ -329,6 +333,12 @@ public class TrainerTimeSlotServiceImpl
         }
     }
 
+    private void lockTrainerSchedule(Long trainerId) {
+        // PT booking locks the slot before inserting rows that reference the trainer.
+        userRepository.findByIdForUpdate(trainerId)
+                .orElseThrow(() -> new RuntimeException("Trainer not found"));
+    }
+
     private void validateTime(
             LocalDateTime startTime,
             LocalDateTime endTime
@@ -388,6 +398,8 @@ public class TrainerTimeSlotServiceImpl
                     "Only INACTIVE time slot can be activated"
             );
         }
+
+        lockTrainerSchedule(trainer.getId());
 
         if (!slot.getStartTime().isAfter(LocalDateTime.now())) {
             throw new RuntimeException(

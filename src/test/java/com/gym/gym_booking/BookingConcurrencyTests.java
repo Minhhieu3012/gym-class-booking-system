@@ -2,9 +2,12 @@ package com.gym.gym_booking;
 
 import com.gym.gym_booking.dto.class_booking.ClassBookingCreateRequestDTO;
 import com.gym.gym_booking.dto.pt_booking.PTBookingCreateRequestDTO;
+import com.gym.gym_booking.dto.trainer_time_slot.TrainerTimeSlotRequestDTO;
+import com.gym.gym_booking.dto.trainer_time_slot.TrainerTimeSlotUpdateRequestDTO;
 import com.gym.gym_booking.service.ClassBookingService;
 import com.gym.gym_booking.service.GymClassService;
 import com.gym.gym_booking.service.PTBookingService;
+import com.gym.gym_booking.service.TrainerTimeSlotService;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -41,6 +44,8 @@ class BookingConcurrencyTests {
     @Autowired
     private PTBookingService ptBookings;
     @Autowired
+    private TrainerTimeSlotService trainerTimeSlots;
+    @Autowired
     private JdbcTemplate jdbc;
     @Autowired
     private TransactionTemplate transactions;
@@ -48,7 +53,6 @@ class BookingConcurrencyTests {
     private final String fixture = "booking-qa-" + UUID.randomUUID();
     private final List<Long> userIds = new ArrayList<>();
     private final List<Long> classIds = new ArrayList<>();
-    private final List<Long> slotIds = new ArrayList<>();
     private long trainerId;
     private long classTypeId;
     private long roomId;
@@ -56,7 +60,7 @@ class BookingConcurrencyTests {
 
     @BeforeEach
     void createFixtures() {
-        trainerId = createUser(fixture + "-trainer@example.test", "TRAINER");
+        trainerId = createUser(trainerEmail(), "TRAINER");
         classTypeId = insert("""
                 INSERT INTO class_types (name, is_active) VALUES (?, true) RETURNING id
                 """, fixture);
@@ -75,10 +79,11 @@ class BookingConcurrencyTests {
             jdbc.update("DELETE FROM class_bookings WHERE gym_class_id = ?", id);
             jdbc.update("DELETE FROM gym_classes WHERE id = ?", id);
         }
-        for (Long id : slotIds) {
-            jdbc.update("DELETE FROM pt_bookings WHERE trainer_time_slot_id = ?", id);
-            jdbc.update("DELETE FROM trainer_time_slots WHERE id = ?", id);
-        }
+        jdbc.update("""
+                DELETE FROM pt_bookings WHERE trainer_time_slot_id IN
+                    (SELECT id FROM trainer_time_slots WHERE trainer_id = ?)
+                """, trainerId);
+        jdbc.update("DELETE FROM trainer_time_slots WHERE trainer_id = ?", trainerId);
         for (Long id : userIds) {
             jdbc.update("DELETE FROM notifications WHERE user_id = ?", id);
             jdbc.update("DELETE FROM member_packages WHERE member_id = ?", id);
@@ -120,6 +125,48 @@ class BookingConcurrencyTests {
         assertThat(jdbc.queryForObject("SELECT status FROM trainer_time_slots WHERE id = ?", String.class, slot))
                 .isEqualTo("BOOKED");
         assertThat(remaining(first) + remaining(second)).isEqualTo(3);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void simultaneousPersonalTrainingSlotCreatesRejectOverlapAndAllowAdjacentSlots(boolean overlapping) throws Exception {
+        LocalDateTime start = LocalDateTime.now().plusDays(7).withNano(0);
+        LocalDateTime secondStart = start.plusMinutes(overlapping ? 30 : 60);
+
+        List<String> results = runTogether("users", trainerId, true,
+                () -> schedulePtSlot(start),
+                () -> schedulePtSlot(secondStart));
+
+        assertThat(results).containsExactlyInAnyOrder("accepted",
+                overlapping ? "Time slot overlaps with another slot" : "accepted");
+        assertThat(number("SELECT count(*) FROM trainer_time_slots WHERE trainer_id = ?", trainerId))
+                .isEqualTo(overlapping ? 1 : 2);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void creatingAPersonalTrainingSlotCannotRaceWithMovingOrActivatingAnotherSlot(boolean activating) throws Exception {
+        LocalDateTime start = LocalDateTime.now().plusDays(8).withNano(0);
+        long existing = activating ? createSlot(start, "INACTIVE") : createSlot();
+        var update = new TrainerTimeSlotUpdateRequestDTO();
+        update.setStartTime(start);
+        update.setEndTime(start.plusHours(1));
+
+        List<String> results = runTogether("users", trainerId,
+                () -> schedulePtSlot(start),
+                () -> asUser(trainerEmail(), () -> activating
+                        ? trainerTimeSlots.activateTimeSlot(existing)
+                        : trainerTimeSlots.updateTimeSlot(existing, update)));
+
+        assertThat(results).filteredOn("accepted"::equals).hasSize(1);
+        assertThat(results.get(0)).isIn("accepted", "Time slot overlaps with another slot");
+        assertThat(results.get(1)).isIn("accepted", activating
+                ? "Time slot overlaps with another active slot"
+                : "Time slot overlaps with another slot");
+        assertThat(jdbc.queryForObject("""
+                SELECT count(*) FROM trainer_time_slots
+                WHERE trainer_id = ? AND status <> 'INACTIVE' AND start_time = ?
+                """, Integer.class, trainerId, start)).isEqualTo(1);
     }
 
     @ParameterizedTest
@@ -250,6 +297,17 @@ class BookingConcurrencyTests {
         return asUser(email, () -> gymClasses.createClass(request));
     }
 
+    private Object schedulePtSlot(LocalDateTime start) {
+        var request = new TrainerTimeSlotRequestDTO();
+        request.setStartTime(start);
+        request.setEndTime(start.plusHours(1));
+        return asUser(trainerEmail(), () -> trainerTimeSlots.createTimeSlot(request));
+    }
+
+    private String trainerEmail() {
+        return fixture + "-trainer@example.test";
+    }
+
     private List<String> runTogether(String table, long id, Supplier<?> first, Supplier<?> second) throws Exception {
         return runTogether(table, id, false, first, second);
     }
@@ -367,13 +425,14 @@ class BookingConcurrencyTests {
     }
 
     private long createSlot() {
-        LocalDateTime starts = LocalDateTime.now().plusDays(4);
-        long id = insert("""
+        return createSlot(LocalDateTime.now().plusDays(4), "AVAILABLE");
+    }
+
+    private long createSlot(LocalDateTime start, String status) {
+        return insert("""
                 INSERT INTO trainer_time_slots (start_time, end_time, status, trainer_id)
-                VALUES (?, ?, 'AVAILABLE', ?) RETURNING id
-                """, starts, starts.plusHours(1), trainerId);
-        slotIds.add(id);
-        return id;
+                VALUES (?, ?, ?, ?) RETURNING id
+                """, start, start.plusHours(1), status, trainerId);
     }
 
     private long insert(String sql, Object... values) {
