@@ -2,6 +2,8 @@ package com.gym.gym_booking.repository;
 
 import com.gym.gym_booking.entity.PTBooking;
 import com.gym.gym_booking.enums.PTBookingStatus;
+import jakarta.persistence.LockModeType;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -14,6 +16,10 @@ import java.util.Optional;
 
 @Repository
 public interface PTBookingRepository extends JpaRepository<PTBooking, Long> {
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT booking FROM PTBooking booking WHERE booking.id = :id")
+    Optional<PTBooking> findByIdForUpdate(@Param("id") Long id);
 
     @Query("SELECT booking.trainerTimeSlot.id FROM PTBooking booking WHERE booking.id = :id")
     Optional<Long> findTimeSlotIdByBookingId(@Param("id") Long id);

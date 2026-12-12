@@ -3,6 +3,7 @@ package com.gym.gym_booking;
 import com.gym.gym_booking.dto.class_booking.ClassBookingCreateRequestDTO;
 import com.gym.gym_booking.dto.pt_booking.PTBookingCreateRequestDTO;
 import com.gym.gym_booking.service.ClassBookingService;
+import com.gym.gym_booking.service.GymClassService;
 import com.gym.gym_booking.service.PTBookingService;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -35,6 +36,8 @@ class BookingConcurrencyTests {
 
     @Autowired
     private ClassBookingService classBookings;
+    @Autowired
+    private GymClassService gymClasses;
     @Autowired
     private PTBookingService ptBookings;
     @Autowired
@@ -156,6 +159,26 @@ class BookingConcurrencyTests {
         assertThat(results).containsExactlyInAnyOrder("accepted", "Only CONFIRMED booking can be cancelled");
         assertThat(remaining(member)).isEqualTo(1);
         assertThat(number("SELECT current_count FROM gym_classes WHERE id = ?", group)).isZero();
+    }
+
+
+    @Test
+    void bookingAndAdminCancellationLeaveNoOutstandingSeatOrCharge() throws Exception {
+        Member member = createMember(1);
+        long group = createClass(1);
+
+        List<String> results = runTogether("gym_classes", group,
+                () -> bookClass(member, group, member.packageId()),
+                () -> gymClasses.cancelClass(group, "QA class cancellation"));
+
+        assertThat(results).contains("accepted")
+                .allMatch(value -> value.equals("accepted") || value.equals("Gym class is not available for booking"));
+        assertThat(jdbc.queryForObject("SELECT status FROM gym_classes WHERE id = ?", String.class, group))
+                .isEqualTo("CANCELLED");
+        assertThat(number("SELECT count(*) FROM class_bookings WHERE gym_class_id = ? AND status = 'CONFIRMED'", group))
+                .isZero();
+        assertThat(number("SELECT current_count FROM gym_classes WHERE id = ?", group)).isZero();
+        assertThat(remaining(member)).isEqualTo(1);
     }
 
     private List<String> runTogether(String table, long id, Supplier<?> first, Supplier<?> second) throws Exception {

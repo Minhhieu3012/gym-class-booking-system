@@ -4,18 +4,26 @@ import com.gym.gym_booking.dto.gym_class.GymClassRequestDTO;
 import com.gym.gym_booking.dto.gym_class.GymClassResponseDTO;
 import com.gym.gym_booking.dto.gym_class.GymClassUpdateRequestDTO;
 import com.gym.gym_booking.entity.ClassType;
+import com.gym.gym_booking.entity.ClassBooking;
 import com.gym.gym_booking.entity.GymClass;
+import com.gym.gym_booking.entity.MemberPackage;
 import com.gym.gym_booking.entity.Room;
 import com.gym.gym_booking.entity.User;
+import com.gym.gym_booking.enums.AttendanceStatus;
+import com.gym.gym_booking.enums.ClassBookingStatus;
 import com.gym.gym_booking.enums.GymClassStatus;
+import com.gym.gym_booking.enums.NotificationType;
 import com.gym.gym_booking.enums.RoomStatus;
 import com.gym.gym_booking.enums.UserRole;
 import com.gym.gym_booking.enums.UserStatus;
+import com.gym.gym_booking.repository.ClassBookingRepository;
 import com.gym.gym_booking.repository.ClassTypeRepository;
+import com.gym.gym_booking.repository.MemberPackageRepository;
 import com.gym.gym_booking.repository.GymClassRepository;
 import com.gym.gym_booking.repository.RoomRepository;
 import com.gym.gym_booking.repository.UserRepository;
 import com.gym.gym_booking.service.GymClassService;
+import com.gym.gym_booking.service.NotificationService;
 import com.gym.gym_booking.specification.GymClassSpecification;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -34,17 +42,26 @@ public class GymClassServiceImpl implements GymClassService {
     private final ClassTypeRepository classTypeRepository;
     private final UserRepository userRepository;
     private final RoomRepository roomRepository;
+    private final ClassBookingRepository classBookingRepository;
+    private final MemberPackageRepository memberPackageRepository;
+    private final NotificationService notificationService;
 
     public GymClassServiceImpl(
             GymClassRepository gymClassRepository,
             ClassTypeRepository classTypeRepository,
             UserRepository userRepository,
-            RoomRepository roomRepository
+            RoomRepository roomRepository,
+            ClassBookingRepository classBookingRepository,
+            MemberPackageRepository memberPackageRepository,
+            NotificationService notificationService
     ) {
         this.gymClassRepository = gymClassRepository;
         this.classTypeRepository = classTypeRepository;
         this.userRepository = userRepository;
         this.roomRepository = roomRepository;
+        this.classBookingRepository = classBookingRepository;
+        this.memberPackageRepository = memberPackageRepository;
+        this.notificationService = notificationService;
     }
 
     
@@ -692,46 +709,42 @@ public class GymClassServiceImpl implements GymClassService {
 
 
     
-    // CANCEL
     @Override
     @Transactional
-    public GymClassResponseDTO cancelClass(
-            Long id
-    ) {
-
-        GymClass gymClass =
-                gymClassRepository
-                        .findByIdForUpdate(id)
-                        .orElseThrow(() ->
-                                new RuntimeException(
-                                        "Class not found"
-                                )
-                        );
-
-        if (gymClass.getStatus()
-                == GymClassStatus.CANCELLED) {
-
-            throw new RuntimeException(
-                    "Class is already cancelled"
-            );
+    public GymClassResponseDTO cancelClass(Long id, String reason) {
+        GymClass gymClass = gymClassRepository.findByIdForUpdate(id)
+                .orElseThrow(() -> new RuntimeException("Class not found"));
+        if (gymClass.getStatus() == GymClassStatus.COMPLETED) {
+            throw new RuntimeException("Completed class cannot be cancelled");
         }
 
-        if (gymClass.getStatus()
-                == GymClassStatus.COMPLETED) {
+        gymClass.setStatus(GymClassStatus.CANCELLED);
+        cancelOutstandingBookings(gymClass, reason);
+        return toResponse(gymClass);
+    }
 
-            throw new RuntimeException(
-                    "Completed class cannot be cancelled"
-            );
+    private void cancelOutstandingBookings(GymClass gymClass, String reason) {
+        var bookings = classBookingRepository.findByGymClassIdAndStatusOrderByMemberPackageIdAscIdAsc(
+                gymClass.getId(), ClassBookingStatus.CONFIRMED);
+        LocalDateTime cancelledAt = LocalDateTime.now();
+        String cancellationReason = reason == null || reason.isBlank() ? "Lớp tập đã bị hủy" : reason.strip();
+
+        // The class is already locked. Lock shared packages in ID order across class cancellations.
+        for (ClassBooking booking : bookings) {
+            MemberPackage memberPackage = memberPackageRepository.findByIdForUpdate(booking.getMemberPackage().getId())
+                    .orElseThrow(() -> new RuntimeException("Member package not found"));
+            memberPackage.setSessionsRemaining(memberPackage.getSessionsRemaining() + 1);
+            booking.setStatus(ClassBookingStatus.CANCELLED);
+            booking.setAttendanceStatus(AttendanceStatus.NOT_MARKED);
+            booking.setCancelledAt(cancelledAt);
+            booking.setCancellationReason(cancellationReason);
+            notificationService.createNotification(booking.getMember(),
+                    "Lớp " + gymClass.getTitle() + " đã bị hủy. Một buổi tập đã được hoàn lại.",
+                    NotificationType.BOOKING_CANCELLED);
         }
 
-        gymClass.setStatus(
-                GymClassStatus.CANCELLED
-        );
-
-        GymClass saved =
-                gymClassRepository.save(gymClass);
-
-        return toResponse(saved);
+        gymClass.setCurrentCount(Math.toIntExact(classBookingRepository.countByGymClassIdAndStatusNot(
+                gymClass.getId(), ClassBookingStatus.CANCELLED)));
     }
 
     // RESTORE
@@ -856,6 +869,9 @@ public class GymClassServiceImpl implements GymClassService {
             );
         }
 
+
+        // Classes cancelled by an older release may still have outstanding bookings.
+        cancelOutstandingBookings(gymClass, null);
 
         // Restore status according to capacity
         if (gymClass.getCurrentCount()

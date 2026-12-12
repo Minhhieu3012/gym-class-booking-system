@@ -1,5 +1,6 @@
 package com.gym.gym_booking.controller;
 
+import com.gym.gym_booking.dto.class_booking.CancelClassBookingRequestDTO;
 import com.gym.gym_booking.dto.class_booking.ClassBookingCreateRequestDTO;
 import com.gym.gym_booking.dto.class_booking.ClassBookingResponseDTO;
 import com.gym.gym_booking.enums.ClassBookingStatus;
@@ -75,15 +76,14 @@ public class ClassBookingController {
     @PatchMapping("/{id}/cancel")
     public ResponseEntity<ClassBookingResponseDTO> cancelBooking(
             @PathVariable Long id,
-
-            @RequestParam(required = false)
-            String reason
+            @Valid @RequestBody(required = false) CancelClassBookingRequestDTO request,
+            @RequestParam(name = "reason", required = false) String legacyReason
     ) {
 
         return ResponseEntity.ok(
                 classBookingService.cancelBooking(
                         id,
-                        reason
+                        request != null && request.cancelReason() != null ? request.cancelReason() : legacyReason
                 )
         );
     }

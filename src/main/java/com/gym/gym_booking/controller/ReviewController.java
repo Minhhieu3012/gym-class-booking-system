@@ -5,6 +5,8 @@ import com.gym.gym_booking.dto.review.ReviewResponseDTO;
 import com.gym.gym_booking.entity.ClassBooking;
 import com.gym.gym_booking.entity.PTBooking;
 import com.gym.gym_booking.entity.Review;
+import com.gym.gym_booking.enums.ClassBookingStatus;
+import com.gym.gym_booking.enums.PTBookingStatus;
 import com.gym.gym_booking.repository.ClassBookingRepository;
 import com.gym.gym_booking.repository.PTBookingRepository;
 import com.gym.gym_booking.repository.ReviewRepository;
@@ -15,10 +17,12 @@ import org.springframework.data.domain.Sort;
 import org.springframework.data.web.PageableDefault;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.core.Authentication;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 
-import java.time.LocalDateTime;
-import java.util.Optional;
+import org.springframework.web.server.ResponseStatusException;
 
 @RestController
 @RequestMapping("/reviews")
@@ -39,16 +43,21 @@ public class ReviewController {
     }
 
     @GetMapping
+    @Transactional(readOnly = true)
     public ResponseEntity<Page<ReviewResponseDTO>> getAllReviews(
             @RequestParam(required = false) Integer rating,
             @RequestParam(required = false) Boolean hidden,
+            Authentication authentication,
             @PageableDefault(size = 10, sort = "createdAt", direction = Sort.Direction.DESC) Pageable pageable
     ) {
-        Page<Review> page = reviewRepository.findAllFiltered(rating, hidden, pageable);
+        boolean admin = authentication != null && authentication.getAuthorities().stream()
+                .anyMatch(authority -> authority.getAuthority().equals("ROLE_ADMIN"));
+        Page<Review> page = reviewRepository.findAllFiltered(rating, admin ? hidden : Boolean.FALSE, pageable);
         return ResponseEntity.ok(page.map(this::toResponse));
     }
 
     @PatchMapping("/{id}/hide")
+    @Transactional
     public ResponseEntity<ReviewResponseDTO> hideReview(@PathVariable Long id) {
         Review review = reviewRepository.findById(id)
                 .orElseThrow(() -> new RuntimeException("Review not found with id: " + id));
@@ -58,6 +67,7 @@ public class ReviewController {
     }
 
     @PatchMapping("/{id}/show")
+    @Transactional
     public ResponseEntity<ReviewResponseDTO> showReview(@PathVariable Long id) {
         Review review = reviewRepository.findById(id)
                 .orElseThrow(() -> new RuntimeException("Review not found with id: " + id));
@@ -67,50 +77,53 @@ public class ReviewController {
     }
 
     @PostMapping
+    @Transactional
     public ResponseEntity<ReviewResponseDTO> createReview(
-            @Valid @RequestBody CreateReviewRequestDTO request
-    ) {
+            @Valid @RequestBody CreateReviewRequestDTO request, Authentication authentication) {
+        Long classBookingId = request.getClassBookingId();
+        Long ptBookingId = request.getPtBookingId();
+        if ((classBookingId == null) == (ptBookingId == null)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Select exactly one booking to review");
+        }
+
         Review review = new Review();
         review.setRating(request.getRating());
         review.setComment(request.getComment());
         review.setHidden(false);
-        review.setCreatedAt(LocalDateTime.now());
-
-        if (request.getClassBookingId() != null) {
-            Optional<ClassBooking> cb = classBookingRepository.findById(request.getClassBookingId());
-            cb.ifPresent(classBooking -> {
-                review.setClassBooking(classBooking);
-                review.setMember(classBooking.getMember());
-            });
-        } else if (request.getPtBookingId() != null) {
-            Optional<PTBooking> pb = ptBookingRepository.findById(request.getPtBookingId());
-            pb.ifPresent(ptBooking -> {
-                review.setPtBooking(ptBooking);
-                review.setMember(ptBooking.getMember());
-            });
-        }
-
-        Long savedId = 1L;
-        try {
-            if (review.getMember() != null) {
-                Review saved = reviewRepository.save(review);
-                savedId = saved.getId();
+        if (classBookingId != null) {
+            ClassBooking booking = classBookingRepository.findByIdForUpdate(classBookingId)
+                    .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Class booking not found"));
+            validateReview(booking.getMember().getEmail(), authentication,
+                    booking.getStatus() == ClassBookingStatus.COMPLETED);
+            if (reviewRepository.existsByClassBookingId(classBookingId)) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "This booking has already been reviewed");
             }
-        } catch (Exception ignored) {
-            // Fallback for mock IDs
+            review.setClassBooking(booking);
+            review.setMember(booking.getMember());
+        } else {
+            PTBooking booking = ptBookingRepository.findByIdForUpdate(ptBookingId)
+                    .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "PT booking not found"));
+            validateReview(booking.getMember().getEmail(), authentication,
+                    booking.getStatus() == PTBookingStatus.COMPLETED);
+            if (reviewRepository.existsByPtBookingId(ptBookingId)) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "This booking has already been reviewed");
+            }
+            review.setPtBooking(booking);
+            review.setMember(booking.getMember());
         }
 
-        ReviewResponseDTO response = new ReviewResponseDTO();
-        response.setId(savedId);
-        response.setRating(request.getRating());
-        response.setComment(request.getComment());
-        response.setHidden(false);
-        response.setCreatedAt(LocalDateTime.now());
-        response.setClassBookingId(request.getClassBookingId());
-        response.setPtBookingId(request.getPtBookingId());
+        ReviewResponseDTO response = toResponse(reviewRepository.save(review));
         response.setMessage("Đánh giá thành công");
-
         return ResponseEntity.status(HttpStatus.CREATED).body(response);
+    }
+
+    private void validateReview(String memberEmail, Authentication authentication, boolean completed) {
+        if (!memberEmail.equals(authentication.getName())) {
+            throw new AccessDeniedException("You can only review your own booking");
+        }
+        if (!completed) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Only completed bookings can be reviewed");
+        }
     }
 
     private ReviewResponseDTO toResponse(Review review) {

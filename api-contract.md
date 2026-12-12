@@ -1285,8 +1285,6 @@ ADMIN
 PATCH /admin/classes/{id}/cancel
 ```
 
-*(Alias supported: `PATCH /classes/{id}/cancel`)*
-
 ### Authentication
 
 ```text
@@ -1304,12 +1302,11 @@ ADMIN
 ### Business Rules
 
 ```text
-- Class must exist.
-- Class cannot already be cancelled.
-- Class status becomes CANCELLED.
-- Existing confirmed bookings should be handled according to the cancellation policy.
-- Members should receive notifications.
-- If package sessions were consumed, they should be restored according to the cancellation policy.
+- Class must exist and must not be completed.
+- Cancelling a class changes outstanding confirmed bookings to CANCELLED, returns one session per booking, and saves a notification for each affected member in the same transaction.
+- Completed and no-show bookings retain their history and charges.
+- Retrying a cancellation cannot refund a booking twice.
+- Restoring a cancelled class does not reinstate cancelled bookings.
 ```
 
 ### Success
@@ -1701,6 +1698,8 @@ MEMBER
   "cancelReason": "Personal reason"
 }
 ```
+
+Clients may also send `?reason=`. If both values are present, the JSON `cancelReason` takes precedence.
 
 ### Business Rules
 
@@ -2640,9 +2639,9 @@ For PT:
 ### Business Rules
 
 - Member can review only their own completed booking.
-- A review must reference either `classBookingId` or `ptBookingId`.
+- A review must reference exactly one of `classBookingId` or `ptBookingId`.
 - Rating must be from `1` to `5`.
-- One booking can have at most one review.
+- One booking can have at most one review. Duplicate submissions return 409 Conflict.
 - Hidden reviews are not displayed publicly.
 
 ### Success
@@ -2897,6 +2896,8 @@ MEMBER / TRAINER / ADMIN
 - `TRAINER`: Members they train
 - `ADMIN`: All members
 
+History returns a page ordered by creation time, newest first. The trainer workspace uses `GET /progress-notes` to view its authored notes and `GET /progress-notes/members` to list eligible members. An eligible member has a confirmed or completed group class or PT booking with the trainer.
+
 ### Success
 
 ```text
@@ -2977,6 +2978,8 @@ DELETE /progress-notes/{id}
 ```text
 TRAINER / ADMIN
 ```
+
+A trainer can delete only notes they authored. An administrator may delete any note.
 
 ### Success
 

@@ -1,5 +1,6 @@
 package com.gym.gym_booking.controller;
 
+import com.gym.gym_booking.dto.gym_class.CancelGymClassRequestDTO;
 import com.gym.gym_booking.dto.gym_class.GymClassRequestDTO;
 import com.gym.gym_booking.dto.gym_class.GymClassResponseDTO;
 import com.gym.gym_booking.dto.gym_class.GymClassUpdateRequestDTO;
@@ -128,11 +129,12 @@ public class AdminGymClassController {
     // CANCEL
     @PatchMapping("/{id}/cancel")
     public ResponseEntity<GymClassResponseDTO> cancelClass(
-            @PathVariable Long id
+            @PathVariable Long id,
+            @Valid @RequestBody(required = false) CancelGymClassRequestDTO request
     ) {
 
         return ResponseEntity.ok(
-                gymClassService.cancelClass(id)
+                gymClassService.cancelClass(id, request == null ? null : request.reason())
         );
     }
     // RESTORE

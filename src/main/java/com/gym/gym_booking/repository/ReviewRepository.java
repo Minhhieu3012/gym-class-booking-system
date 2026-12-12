@@ -11,6 +11,10 @@ import org.springframework.stereotype.Repository;
 @Repository
 public interface ReviewRepository extends JpaRepository<Review, Long> {
 
+    boolean existsByClassBookingId(Long classBookingId);
+
+    boolean existsByPtBookingId(Long ptBookingId);
+
     @Query("""
         SELECT r FROM Review r
         LEFT JOIN FETCH r.member m

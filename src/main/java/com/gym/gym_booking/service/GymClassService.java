@@ -50,6 +50,6 @@ public interface GymClassService {
             GymClassUpdateRequestDTO request
     );
 
-    GymClassResponseDTO cancelClass(Long id);
+    GymClassResponseDTO cancelClass(Long id, String reason);
     GymClassResponseDTO restoreClass(Long id);
 }
