@@ -348,6 +348,8 @@ public class GymClassServiceImpl implements GymClassService {
         }
 
 
+        lockScheduleResources(trainer.getId(), room.getId());
+
         // Trainer overlap
         boolean trainerOverlap =
                 gymClassRepository
@@ -640,7 +642,9 @@ public class GymClassServiceImpl implements GymClassService {
             );
         }
 
-        // Check trainer overlap
+        lockScheduleResources(trainer.getId(), room.getId());
+
+        // Trainer overlap
         boolean trainerOverlap =
                 gymClassRepository
                         .existsTrainerTimeOverlapForUpdate(
@@ -730,6 +734,14 @@ public class GymClassServiceImpl implements GymClassService {
             }
         }
         return conflicts;
+    }
+
+    private void lockScheduleResources(Long trainerId, Long roomId) {
+        // Serialize overlapping schedule writes in the fixed order trainer, then room.
+        userRepository.findByIdForUpdate(trainerId)
+                .orElseThrow(() -> new RuntimeException("Trainer not found"));
+        roomRepository.findByIdForUpdate(roomId)
+                .orElseThrow(() -> new RuntimeException("Room not found"));
     }
 
     @Override
@@ -855,7 +867,9 @@ public class GymClassServiceImpl implements GymClassService {
         }
 
 
-        // Check Trainer overlap
+        lockScheduleResources(trainer.getId(), room.getId());
+
+        // Trainer overlap
         boolean trainerOverlap =
                 gymClassRepository
                         .existsTrainerTimeOverlapForUpdate(

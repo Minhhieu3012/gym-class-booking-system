@@ -299,6 +299,29 @@ class TrainingWorkflowTests {
                 .andExpect(jsonPath("$.topTrainers").isEmpty());
     }
 
+
+    @Test
+    void overviewCalculatesAttendanceFromPresentAndAbsentClassAndPtBookings() throws Exception {
+        int previousPresent = countAttendance("PRESENT");
+        int previousAbsent = countAttendance("ABSENT");
+        classBooking(member, enrollment, "COMPLETED");
+        classBooking(otherMember, otherEnrollment, "CONFIRMED");
+        long pt = personalBooking(member, enrollment, "NO_SHOW");
+        jdbc.update("UPDATE pt_bookings SET attendance_status = 'ABSENT' WHERE id = ?", pt);
+
+        double expected = 100.0 * (previousPresent + 1) / (previousPresent + previousAbsent + 2);
+        send(get("/admin/analytics/overview"), admin, null)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.attendanceRate").value(org.hamcrest.Matchers.closeTo(expected, 0.00001)));
+    }
+
+    private int countAttendance(String status) {
+        return jdbc.queryForObject("""
+                SELECT (SELECT count(*) FROM class_bookings WHERE attendance_status = ?)
+                     + (SELECT count(*) FROM pt_bookings WHERE attendance_status = ?)
+                """, Integer.class, status, status);
+    }
+
     private ResultActions send(MockHttpServletRequestBuilder request, Actor actor, String body) throws Exception {
         if (body != null) {
             request.contentType(MediaType.APPLICATION_JSON).content(body);

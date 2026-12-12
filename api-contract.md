@@ -3409,6 +3409,8 @@ from
 to
 ```
 
+Attendance rate is the share of PRESENT bookings among PRESENT and ABSENT bookings across group classes and PT sessions. Unmarked bookings are excluded. The rate is zero when no booking has been marked.
+
 ### Success
 
 ```text

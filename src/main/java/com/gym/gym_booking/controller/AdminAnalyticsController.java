@@ -1,6 +1,7 @@
 package com.gym.gym_booking.controller;
 
 import com.gym.gym_booking.entity.GymClass;
+import com.gym.gym_booking.enums.AttendanceStatus;
 import com.gym.gym_booking.service.AnalyticsReportService;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -26,6 +27,8 @@ import java.time.LocalDateTime;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 @RestController
 @RequestMapping("/admin/analytics")
@@ -91,14 +94,23 @@ public class AdminAnalyticsController {
                 .map(Transaction::getAmount)
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
 
-        long activeClassBookings = classBookingRepository.findAll().stream()
+        var classBookings = classBookingRepository.findAll();
+        var ptBookings = ptBookingRepository.findAll();
+        long activeClassBookings = classBookings.stream()
                 .filter(b -> b.getStatus() != null && b.getStatus().name().equalsIgnoreCase("CONFIRMED"))
                 .count();
-        long activePTBookings = ptBookingRepository.findAll().stream()
+        long activePTBookings = ptBookings.stream()
                 .filter(b -> b.getStatus() != null && b.getStatus().name().equalsIgnoreCase("CONFIRMED"))
                 .count();
 
-        double attendanceRate = 92.0;
+        Map<Boolean, Long> attendance = Stream.concat(
+                        classBookings.stream().map(booking -> booking.getAttendanceStatus()),
+                        ptBookings.stream().map(booking -> booking.getAttendanceStatus()))
+                .filter(status -> status == AttendanceStatus.PRESENT || status == AttendanceStatus.ABSENT)
+                .collect(Collectors.partitioningBy(status -> status == AttendanceStatus.PRESENT, Collectors.counting()));
+        long present = attendance.get(true);
+        long marked = present + attendance.get(false);
+        double attendanceRate = marked == 0 ? 0.0 : 100.0 * present / marked;
 
         Map<String, Object> response = new HashMap<>();
         response.put("totalMembers", totalMembers);
