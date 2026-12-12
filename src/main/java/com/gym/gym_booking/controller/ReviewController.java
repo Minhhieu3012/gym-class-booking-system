@@ -53,7 +53,7 @@ public class ReviewController {
         boolean admin = authentication != null && authentication.getAuthorities().stream()
                 .anyMatch(authority -> authority.getAuthority().equals("ROLE_ADMIN"));
         Page<Review> page = reviewRepository.findAllFiltered(rating, admin ? hidden : Boolean.FALSE, pageable);
-        return ResponseEntity.ok(page.map(this::toResponse));
+        return ResponseEntity.ok(page.map(review -> toResponse(review, admin)));
     }
 
     @PatchMapping("/{id}/hide")
@@ -63,7 +63,7 @@ public class ReviewController {
                 .orElseThrow(() -> new RuntimeException("Review not found with id: " + id));
         review.setHidden(true);
         Review saved = reviewRepository.save(review);
-        return ResponseEntity.ok(toResponse(saved));
+        return ResponseEntity.ok(toResponse(saved, true));
     }
 
     @PatchMapping("/{id}/show")
@@ -73,7 +73,7 @@ public class ReviewController {
                 .orElseThrow(() -> new RuntimeException("Review not found with id: " + id));
         review.setHidden(false);
         Review saved = reviewRepository.save(review);
-        return ResponseEntity.ok(toResponse(saved));
+        return ResponseEntity.ok(toResponse(saved, true));
     }
 
     @PostMapping
@@ -112,7 +112,7 @@ public class ReviewController {
             review.setMember(booking.getMember());
         }
 
-        ReviewResponseDTO response = toResponse(reviewRepository.save(review));
+        ReviewResponseDTO response = toResponse(reviewRepository.save(review), true);
         response.setMessage("Đánh giá thành công");
         return ResponseEntity.status(HttpStatus.CREATED).body(response);
     }
@@ -126,9 +126,8 @@ public class ReviewController {
         }
     }
 
-    private ReviewResponseDTO toResponse(Review review) {
+    private ReviewResponseDTO toResponse(Review review, boolean includeMemberEmail) {
         String memberName = review.getMember() != null ? review.getMember().getFullName() : "Hội viên";
-        String memberEmail = review.getMember() != null ? review.getMember().getEmail() : "";
         String targetType = "CLASS";
         String targetName = "--";
 
@@ -155,7 +154,9 @@ public class ReviewController {
         dto.setClassBookingId(review.getClassBooking() != null ? review.getClassBooking().getId() : null);
         dto.setPtBookingId(review.getPtBooking() != null ? review.getPtBooking().getId() : null);
         dto.setMemberName(memberName);
-        dto.setMemberEmail(memberEmail);
+        if (includeMemberEmail) {
+            dto.setMemberEmail(review.getMember() != null ? review.getMember().getEmail() : "");
+        }
         dto.setMemberAvatar(memberAvatar);
         dto.setTargetType(targetType);
         dto.setTargetName(targetName);

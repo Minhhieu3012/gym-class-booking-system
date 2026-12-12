@@ -14,6 +14,8 @@ export interface Review {
   memberName?: string;
   memberEmail?: string;
   memberAvatar?: string | null;
+  memberAvatarUrl?: string | null;
+  avatarUrl?: string | null;
   member?: {
     id?: number;
     fullName?: string;

@@ -1,5 +1,7 @@
 package com.gym.gym_booking.dto.review;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
+
 import java.time.LocalDateTime;
 
 public class ReviewResponseDTO {
@@ -97,6 +99,7 @@ public class ReviewResponseDTO {
         this.memberName = memberName;
     }
 
+    @JsonInclude(JsonInclude.Include.NON_NULL)
     public String getMemberEmail() {
         return memberEmail;
     }

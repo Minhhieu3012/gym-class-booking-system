@@ -3,6 +3,7 @@ import type { Review, ReviewQueryParams } from "../../models/review";
 import { authService } from "../../services/auth.service";
 import { initNotification } from "../../components/notification-popover";
 import { getStoredUser, STORAGE_KEYS } from "../../core/api";
+import defaultAvatar from "../../assets/img/avatar-user-default.jpg";
 import template from "./reviews.html?raw";
 import "./reviews.css";
 
@@ -28,6 +29,28 @@ let totalElements: number = 0;
 let totalPages: number = 1;
 let debounceTimer: ReturnType<typeof setTimeout> | null = null;
 
+function escapeHtml(value: unknown): string {
+  return String(value ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+function reviewAvatarUrl(value?: string | null): string {
+  if (typeof value !== "string" || !value.trim()) return defaultAvatar;
+
+  try {
+    const url = new URL(value, document.baseURI);
+    if (url.protocol === "http:" || url.protocol === "https:") return url.href;
+  } catch {
+    return defaultAvatar;
+  }
+
+  return defaultAvatar;
+}
+
 /**
  * Hiển thị Toast thông báo trên góc màn hình
  */
@@ -48,11 +71,11 @@ function showReviewToast(message: string, type: "success" | "danger" = "success"
   toastEl.setAttribute("aria-atomic", "true");
   toastEl.innerHTML = `
     <div class="d-flex">
-      <div class="toast-body fw-semibold py-2 px-3">
-        ${message}
-      </div>
+      <div class="toast-body fw-semibold py-2 px-3"></div>
       <button type="button" class="btn-close btn-close-white me-2 m-auto" data-bs-dismiss="toast" aria-label="Close"></button>
     </div>`;
+  const toastBody = toastEl.querySelector(".toast-body");
+  if (toastBody) toastBody.textContent = message;
 
   container.appendChild(toastEl);
   setTimeout(() => {
@@ -106,7 +129,7 @@ function renderStatusBadge(isHidden?: boolean): string {
  */
 function renderTargetBadge(targetType?: string, targetName?: string): string {
   const isPT = (targetType || "").toUpperCase() === "PT";
-  const name = targetName || "Chưa xác định";
+  const name = escapeHtml(targetName || "Chưa xác định");
 
   if (isPT) {
     return `
@@ -296,10 +319,12 @@ function renderTable(): void {
   const rowsHtml = reviewsState
     .map((rev) => {
       const isHidden = rev.hidden === true || rev.isHidden === true;
-      const memberName = rev.memberName || rev.member?.fullName || "Hội viên";
-      const memberEmail = rev.memberEmail || rev.member?.email || "";
-      const targetName = rev.targetName || (rev.classBookingId ? "Lớp học" : "PT");
-      const comment = rev.comment || "--";
+      const reviewId = escapeHtml(rev.id);
+      const memberName = escapeHtml(rev.memberName || rev.member?.fullName || "Hội viên");
+      const memberEmail = escapeHtml(rev.memberEmail || rev.member?.email || "--");
+      const targetName = escapeHtml(rev.targetName || (rev.classBookingId ? "Lớp học" : "PT"));
+      const comment = escapeHtml(rev.comment || "--");
+      const avatarUrl = escapeHtml(reviewAvatarUrl(rev.memberAvatarUrl || rev.avatarUrl || rev.memberAvatar));
 
       // Nút Thao tác: Ẩn (icon con mắt gạch chéo) nếu isHidden === false, Hiện (icon con mắt) nếu isHidden === true
       let actionBtnHtml = "";
@@ -308,11 +333,11 @@ function renderTable(): void {
           <button
             type="button"
             class="btn btn-sm btn-outline-success btn-toggle-review d-inline-flex align-items-center gap-1 rounded-3 px-3 py-1 fw-medium"
-            data-id="${rev.id}"
+            data-id="${reviewId}"
             data-action="SHOW"
             data-member="${memberName}"
             data-target="${targetName}"
-            data-comment="${comment.replace(/"/g, '&quot;')}"
+            data-comment="${comment}"
             title="Công khai (Hiện) lại đánh giá này"
           >
             <svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" style="pointer-events: none;">
@@ -326,11 +351,11 @@ function renderTable(): void {
           <button
             type="button"
             class="btn btn-sm btn-outline-danger btn-toggle-review d-inline-flex align-items-center gap-1 rounded-3 px-3 py-1 fw-medium"
-            data-id="${rev.id}"
+            data-id="${reviewId}"
             data-action="HIDE"
             data-member="${memberName}"
             data-target="${targetName}"
-            data-comment="${comment.replace(/"/g, '&quot;')}"
+            data-comment="${comment}"
             title="Ẩn đánh giá này khỏi trang người dùng"
           >
             <svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" style="pointer-events: none;">
@@ -343,15 +368,15 @@ function renderTable(): void {
 
       return `
         <tr class="review-table-row">
-          <td class="ps-4 fw-bold text-muted small">#${rev.id}</td>
+          <td class="ps-4 fw-bold text-muted small">#${reviewId}</td>
           <td>
             <div class="d-flex align-items-center gap-2">
               <div class="review-avatar-mini rounded-circle d-flex align-items-center justify-content-center fw-bold overflow-hidden">
-                <img src="${(rev as any).memberAvatarUrl || (rev as any).avatarUrl || '/src/assets/img/avatar-user-default.jpg'}" alt="${memberName}" class="w-100 h-100 object-fit-cover" />
+                <img src="${avatarUrl}" alt="${memberName}" class="w-100 h-100 object-fit-cover" />
               </div>
               <div>
                 <div class="fw-semibold text-dark">${memberName}</div>
-                <div class="text-muted extra-small">${memberEmail || "--"}</div>
+                <div class="text-muted extra-small">${memberEmail}</div>
               </div>
             </div>
           </td>
@@ -362,7 +387,7 @@ function renderTable(): void {
             ${renderRatingStars(rev.rating)}
           </td>
           <td>
-            <div class="review-comment-cell text-truncate-2" title="${comment.replace(/"/g, '&quot;')}">
+            <div class="review-comment-cell text-truncate-2" title="${comment}">
               "${comment}"
             </div>
           </td>
