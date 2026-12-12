@@ -20,6 +20,7 @@ export interface Review {
     id?: number;
     fullName?: string;
     email?: string;
+    avatarUrl?: string | null;
   };
   targetType?: ReviewTargetType | string;
   targetName?: string;

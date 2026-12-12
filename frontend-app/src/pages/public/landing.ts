@@ -4,6 +4,7 @@ import { reviewService } from "../../services/review.service";
 import { classTypeService } from "../../services/admin-core.service";
 import type { Trainer } from "../../models/trainer";
 import type { Review } from "../../models/review";
+import defaultAvatar from "../../assets/img/avatar-user-default.jpg";
 import template from "./landing.html?raw";
 import "./landing.css";
 
@@ -182,16 +183,9 @@ async function loadLandingTrainers(): Promise<void> {
       return;
     }
 
-    const defaultAvatars = [
-      "/src/assets/img/avatar-user-default.jpg",
-    ];
-
     container.innerHTML = trainers
-      .map((trainer, index) => {
-        const avatar =
-          trainer.avatarUrl && trainer.avatarUrl.trim() !== ""
-            ? trainer.avatarUrl
-            : defaultAvatars[index % defaultAvatars.length];
+      .map((trainer) => {
+        const avatar = escapeHtml(landingAvatarUrl(trainer.avatarUrl) ?? defaultAvatar);
 
         const specialization =
           trainer.specialization && trainer.specialization.trim() !== ""
@@ -226,7 +220,6 @@ async function loadLandingTrainers(): Promise<void> {
                       src="${avatar}"
                       alt="${escapeHtml(trainer.fullName)}"
                       class="w-100 h-100 object-fit-cover"
-                      onerror="this.src='/src/assets/img/avatar-user-default.jpg'"
                     />
                   </div>
                   <div>
@@ -255,6 +248,7 @@ async function loadLandingTrainers(): Promise<void> {
         `;
       })
       .join("");
+    addLandingAvatarFallbacks(container, ".landing-trainer-avatar img");
   } catch (error) {
     console.error("Lỗi khi tải danh sách HLV cho landing page:", error);
     container.innerHTML = `
@@ -300,19 +294,13 @@ async function loadLandingreview(): Promise<void> {
     // Lấy đúng tối đa 3 review 5 sao để hiển thị trên 1 hàng ngang
     const topThreeReviews = reviews.slice(0, 3);
 
-    // Mẫu avatar dự phòng từ thư mục assets nội bộ
-    const fallbackAvatars = [
-      "/src/assets/img/avatar-user-default.jpg",
-    ];
-
     container.innerHTML = topThreeReviews
-      .map((review, index) => {
-        // Trích xuất avatar từ memberAvatar, member.avatarUrl hoặc fallback
-        const avatar =
-          review.memberAvatar && review.memberAvatar.trim() !== ""
-            ? review.memberAvatar
-            : (review.member as any)?.avatarUrl ||
-              fallbackAvatars[index % fallbackAvatars.length];
+      .map((review) => {
+        const avatar = escapeHtml(
+          landingAvatarUrl(review.memberAvatar) ??
+            landingAvatarUrl(review.member?.avatarUrl) ??
+            defaultAvatar,
+        );
 
         const memberName = review.memberName
           ? escapeHtml(review.memberName)
@@ -335,7 +323,6 @@ async function loadLandingreview(): Promise<void> {
                   src="${avatar}"
                   alt="${memberName}"
                   loading="lazy"
-                  onerror="this.src='/src/assets/img/avatar-user-default.jpg'"
                 />
               </div>
               <h3 class="landing-testimonial-name">${memberName}</h3>
@@ -357,6 +344,7 @@ async function loadLandingreview(): Promise<void> {
         `;
       })
       .join("");
+    addLandingAvatarFallbacks(container, ".landing-testimonial-avatar img");
   } catch (error) {
     console.error("Lỗi khi tải đánh giá review:", error);
     container.innerHTML = `
@@ -443,6 +431,27 @@ function setupCtaContainer(): void {
       </a>
     `;
   }
+}
+
+function landingAvatarUrl(value?: string | null): string | undefined {
+  if (typeof value !== "string" || !value.trim()) return;
+
+  try {
+    const url = new URL(value, document.baseURI);
+    if (url.protocol === "http:" || url.protocol === "https:") return url.href;
+  } catch {
+    return;
+  }
+}
+
+function addLandingAvatarFallbacks(container: HTMLElement, selector: string): void {
+  container.querySelectorAll<HTMLImageElement>(selector).forEach((avatar) => {
+    if (avatar.getAttribute("src") === defaultAvatar) return;
+
+    avatar.addEventListener("error", () => {
+      avatar.src = defaultAvatar;
+    }, { once: true });
+  });
 }
 
 /**
