@@ -279,7 +279,7 @@ Public
 
 ```json
 {
-  "message": "If the email is registered, a password reset instruction has been sent."
+  "message": "If the email is registered, password reset instructions will be sent."
 }
 ```
 
@@ -303,8 +303,8 @@ Public
 
 ```json
 {
-  "token": "reset-token-uuid",
-  "newPassword": "newPassword123"
+  "token": "<token from the email link>",
+  "newPassword": "NewPassword123!"
 }
 ```
 
@@ -316,7 +316,7 @@ Public
 
 ```json
 {
-  "message": "Password has been reset successfully. You can now login with your new password."
+  "message": "Password reset successfully. You can now sign in."
 }
 ```
 
@@ -1358,7 +1358,7 @@ ADMIN
 
 ### Description
 
-Detect any overlapping room bookings or trainer double-bookings across all scheduled classes.
+Returns overlapping room or trainer schedules for SCHEDULED and FULL classes. Each pair can have one conflict per resource. Adjacent slots do not overlap.
 
 ### Success
 
@@ -3306,6 +3306,8 @@ MEMBER
 }
 ```
 
+New feedback is `OPEN`. Category, subject and description are required. An optional attachment must be an HTTP or HTTPS URL.
+
 ### Success
 
 ```text
@@ -3336,6 +3338,8 @@ ADMIN
 | size      | Integer | No       | Number of records                              |
 | category  | String  | No       | Filter by category                             |
 | status    | String  | No       | Filter by status (OPEN, IN_PROGRESS, RESOLVED) |
+
+Results are paginated, newest first by default. Category matches without regard to case.
 
 ### Success
 
@@ -3371,6 +3375,8 @@ ADMIN
 ### Valid Values
 
 - `status`: `OPEN`, `IN_PROGRESS`, `RESOLVED`
+
+The API preserves an omitted `adminNote`. An empty string clears it. An unknown feedback ID returns `404 Not Found`.
 
 ### Success
 
@@ -3444,6 +3450,8 @@ ADMIN
 | `from`    | String  | No       | Start date  |
 | `to`      | String  | No       | End date    |
 
+`limit` accepts 1–100. Dates are optional ISO dates and inclusive. Class totals group sessions by exact class title, exclude cancelled classes and count confirmed, completed and no-show bookings. Fill rate divides those bookings by total seats across the matching sessions. Trainers are ranked by completed PT sessions, then by the average visible rating of completed class and PT bookings. The average is 0 when a ranked trainer has no qualifying ratings.
+
 ### Success
 
 ```text
@@ -3487,6 +3495,8 @@ ADMIN
 | Parameter | Type   | Required | Description                     |
 | --------- | ------ | -------- | ------------------------------- |
 | `period`  | String | No       | `DAILY`, `WEEKLY`, or `MONTHLY` |
+
+The default `period` is `MONTHLY`. Optional `from` and `to` are inclusive ISO dates. Revenue uses the completion date of successful transactions. Attendance counts present class and PT bookings on the session date. Buckets are chronological and are returned only when they contain data. Daily and weekly labels use the bucket start date in ISO format, with weeks starting Monday. Monthly labels use `MMM yyyy`.
 
 ### Success
 

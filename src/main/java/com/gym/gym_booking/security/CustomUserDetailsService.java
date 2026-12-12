@@ -1,7 +1,9 @@
 package com.gym.gym_booking.security;
 
 import com.gym.gym_booking.entity.User;
+import com.gym.gym_booking.enums.UserStatus;
 import com.gym.gym_booking.repository.UserRepository;
+import org.springframework.security.core.authority.AuthorityUtils;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
@@ -25,14 +27,22 @@ public class CustomUserDetailsService implements UserDetailsService {
                 .orElseThrow(() ->
                         new UsernameNotFoundException("User not found"));
 
-        return org.springframework.security.core.userdetails.User
-                .builder()
-                .username(user.getEmail())
-                .password(user.getPassword())
-                .roles(user.getRole().name())
-                .disabled(user.getStatus().name().equals("PENDING")
-                        || user.getStatus().name().equals("REJECTED"))
-                .accountLocked(user.getStatus().name().equals("LOCKED"))
-                .build();
+        return new AccountDetails(user);
+    }
+
+    static final class AccountDetails extends org.springframework.security.core.userdetails.User {
+        private final String passwordResetVersion;
+
+        AccountDetails(User user) {
+            super(user.getEmail(), user.getPassword(),
+                    user.getStatus() != UserStatus.PENDING && user.getStatus() != UserStatus.REJECTED,
+                    true, true, user.getStatus() != UserStatus.LOCKED,
+                    AuthorityUtils.createAuthorityList("ROLE_" + user.getRole().name()));
+            this.passwordResetVersion = user.getPasswordResetVersion();
+        }
+
+        String passwordResetVersion() {
+            return passwordResetVersion;
+        }
     }
 }

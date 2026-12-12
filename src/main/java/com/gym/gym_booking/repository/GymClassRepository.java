@@ -23,6 +23,15 @@ public interface GymClassRepository
     @Query("SELECT resource FROM GymClass resource WHERE resource.id = :id")
     Optional<GymClass> findByIdForUpdate(@Param("id") Long id);
 
+    @Query("""
+        SELECT first, second FROM GymClass first JOIN GymClass second ON first.id < second.id
+        WHERE first.status IN :statuses AND second.status IN :statuses
+          AND first.startTime < second.endTime AND second.startTime < first.endTime
+          AND (first.room.id = second.room.id OR first.trainer.id = second.trainer.id)
+        ORDER BY first.id, second.id
+        """)
+    java.util.List<Object[]> findScheduleConflicts(@Param("statuses") java.util.Collection<GymClassStatus> statuses);
+
     /*
      * CHECK TRAINER OVERLAP
      * Hai khoảng thời gian bị overlap khi:

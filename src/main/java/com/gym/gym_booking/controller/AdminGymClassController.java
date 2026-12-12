@@ -1,5 +1,6 @@
 package com.gym.gym_booking.controller;
 
+import com.gym.gym_booking.dto.gym_class.GymClassConflictDTO;
 import com.gym.gym_booking.dto.gym_class.CancelGymClassRequestDTO;
 import com.gym.gym_booking.dto.gym_class.GymClassRequestDTO;
 import com.gym.gym_booking.dto.gym_class.GymClassResponseDTO;
@@ -78,6 +79,11 @@ public class AdminGymClassController {
         );
     }
 
+
+    @GetMapping("/conflicts")
+    public java.util.Map<String, java.util.List<GymClassConflictDTO>> getConflicts() {
+        return java.util.Map.of("conflicts", gymClassService.getScheduleConflicts());
+    }
 
     // GET BY ID
     @GetMapping("/{id}")

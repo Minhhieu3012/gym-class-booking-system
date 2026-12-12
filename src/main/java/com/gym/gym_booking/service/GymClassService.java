@@ -1,5 +1,6 @@
 package com.gym.gym_booking.service;
 
+import com.gym.gym_booking.dto.gym_class.GymClassConflictDTO;
 import com.gym.gym_booking.dto.gym_class.GymClassRequestDTO;
 import com.gym.gym_booking.dto.gym_class.GymClassResponseDTO;
 import com.gym.gym_booking.dto.gym_class.GymClassUpdateRequestDTO;
@@ -40,6 +41,8 @@ public interface GymClassService {
     );
 
     GymClassResponseDTO getClassByIdForAdmin(Long id);
+
+    java.util.List<GymClassConflictDTO> getScheduleConflicts();
 
     GymClassResponseDTO createClass(
             GymClassRequestDTO request

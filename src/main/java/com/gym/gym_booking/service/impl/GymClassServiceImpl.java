@@ -1,5 +1,6 @@
 package com.gym.gym_booking.service.impl;
 
+import com.gym.gym_booking.dto.gym_class.GymClassConflictDTO;
 import com.gym.gym_booking.dto.gym_class.GymClassRequestDTO;
 import com.gym.gym_booking.dto.gym_class.GymClassResponseDTO;
 import com.gym.gym_booking.dto.gym_class.GymClassUpdateRequestDTO;
@@ -709,6 +710,28 @@ public class GymClassServiceImpl implements GymClassService {
 
 
     
+    @Override
+    @Transactional(readOnly = true)
+    public java.util.List<GymClassConflictDTO> getScheduleConflicts() {
+        var conflicts = new java.util.ArrayList<GymClassConflictDTO>();
+        for (Object[] pair : gymClassRepository.findScheduleConflicts(java.util.List.of(GymClassStatus.SCHEDULED, GymClassStatus.FULL))) {
+            GymClass first = (GymClass) pair[0];
+            GymClass second = (GymClass) pair[1];
+            LocalDateTime start = first.getStartTime().isAfter(second.getStartTime()) ? first.getStartTime() : second.getStartTime();
+            LocalDateTime end = first.getEndTime().isBefore(second.getEndTime()) ? first.getEndTime() : second.getEndTime();
+            String period = start + " - " + end;
+            if (first.getRoom().getId().equals(second.getRoom().getId())) {
+                conflicts.add(new GymClassConflictDTO("ROOM_OVERLAP",
+                        first.getRoom().getId(), first.getRoom().getName(), null, null, first.getId(), second.getId(), period));
+            }
+            if (first.getTrainer().getId().equals(second.getTrainer().getId())) {
+                conflicts.add(new GymClassConflictDTO("TRAINER_OVERLAP",
+                        null, null, first.getTrainer().getId(), first.getTrainer().getFullName(), first.getId(), second.getId(), period));
+            }
+        }
+        return conflicts;
+    }
+
     @Override
     @Transactional
     public GymClassResponseDTO cancelClass(Long id, String reason) {

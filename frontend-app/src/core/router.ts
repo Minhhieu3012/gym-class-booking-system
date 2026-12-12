@@ -12,6 +12,7 @@ import * as LandingPage from "../pages/public/landing";
 import * as ProfilePage from "../pages/public/profile";
 import * as ChangePasswordPage from "../pages/public/change-password";
 import * as RoomsPage from "../pages/admin/rooms";
+import * as ClassSchedulePage from "../pages/admin/classes";
 import * as ClassTypesPage from "../pages/admin/class-types";
 import * as PackagesPage from "../pages/admin/packages";
 import * as DashboardPage from "../pages/admin/dashboard";
@@ -423,8 +424,8 @@ const routes: Route[] = [
     path: "/admin/classes",
     requiresAuth: true,
     roles: ["ADMIN"],
-    view: ClassTypesPage.render,
-    init: ClassTypesPage.init,
+    view: ClassSchedulePage.render,
+    init: ClassSchedulePage.init,
   },
   {
     path: "/admin/packages",
