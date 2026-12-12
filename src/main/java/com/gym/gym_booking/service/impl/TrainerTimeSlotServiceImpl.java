@@ -176,7 +176,7 @@ public class TrainerTimeSlotServiceImpl
         validateTrainer(trainer);
 
         TrainerTimeSlot slot =
-                trainerTimeSlotRepository.findById(id)
+                trainerTimeSlotRepository.findByIdForUpdate(id)
                         .orElseThrow(() ->
                                 new RuntimeException(
                                         "Time slot not found"
@@ -255,7 +255,7 @@ public class TrainerTimeSlotServiceImpl
         validateTrainer(trainer);
 
         TrainerTimeSlot slot =
-                trainerTimeSlotRepository.findById(id)
+                trainerTimeSlotRepository.findByIdForUpdate(id)
                         .orElseThrow(() ->
                                 new RuntimeException(
                                         "Time slot not found"
@@ -368,7 +368,7 @@ public class TrainerTimeSlotServiceImpl
         validateTrainer(trainer);
 
         TrainerTimeSlot slot =
-                trainerTimeSlotRepository.findById(id)
+                trainerTimeSlotRepository.findByIdForUpdate(id)
                         .orElseThrow(() ->
                                 new RuntimeException(
                                         "Time slot not found"

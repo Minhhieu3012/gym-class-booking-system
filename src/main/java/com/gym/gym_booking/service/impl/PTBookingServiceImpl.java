@@ -26,7 +26,6 @@ import org.springframework.stereotype.Service;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
-import java.util.List;
 
 @Service
 public class PTBookingServiceImpl implements PTBookingService {
@@ -69,7 +68,7 @@ public class PTBookingServiceImpl implements PTBookingService {
         }
 
         TrainerTimeSlot slot = trainerTimeSlotRepository
-                .findById(request.getTrainerTimeSlotId())
+                .findByIdForUpdate(request.getTrainerTimeSlotId())
                 .orElseThrow(() ->
                         new RuntimeException("Trainer time slot not found")
                 );
@@ -122,7 +121,7 @@ public class PTBookingServiceImpl implements PTBookingService {
         if (request.getMemberPackageId() != null) {
 
             memberPackage = memberPackageRepository
-                    .findById(request.getMemberPackageId())
+                    .findByIdForUpdate(request.getMemberPackageId())
                     .orElseThrow(() ->
                             new RuntimeException(
                                     "Member package not found"
@@ -284,7 +283,7 @@ public class PTBookingServiceImpl implements PTBookingService {
         User trainer = getCurrentUser();
         validateTrainer(trainer);
 
-        PTBooking booking = findBookingById(id);
+        PTBooking booking = findBookingForUpdate(id);
 
         if (!booking.getTrainer().getId()
                 .equals(trainer.getId())) {
@@ -333,7 +332,7 @@ public class PTBookingServiceImpl implements PTBookingService {
         User trainer = getCurrentUser();
         validateTrainer(trainer);
 
-        PTBooking booking = findBookingById(id);
+        PTBooking booking = findBookingForUpdate(id);
 
         if (!booking.getTrainer().getId()
                 .equals(trainer.getId())) {
@@ -391,7 +390,7 @@ public class PTBookingServiceImpl implements PTBookingService {
         User member = getCurrentUser();
         validateMember(member);
 
-        PTBooking booking = findBookingById(id);
+        PTBooking booking = findBookingForUpdate(id);
 
         if (!booking.getMember().getId()
                 .equals(member.getId())) {
@@ -466,7 +465,7 @@ public class PTBookingServiceImpl implements PTBookingService {
             );
         }
 
-        PTBooking booking = findBookingById(id);
+        PTBooking booking = findBookingForUpdate(id);
 
         if (currentUser.getRole() == UserRole.TRAINER
                 && !booking.getTrainer().getId()
@@ -514,28 +513,14 @@ public class PTBookingServiceImpl implements PTBookingService {
         );
     }
 
-    private MemberPackage findEligibleMemberPackage(
-            User member
-    ) {
+    private MemberPackage findEligibleMemberPackage(User member) {
         LocalDate today = LocalDate.now();
 
-        List<MemberPackage> packages =
-                memberPackageRepository
-                        .findByMemberIdAndStatusAndSessionsRemainingGreaterThanAndStartDateLessThanEqualAndEndDateGreaterThanEqualOrderByEndDateAsc(
-                                member.getId(),
-                                MemberPackageStatus.ACTIVE,
-                                0,
-                                today,
-                                today
-                        );
-
-        if (packages.isEmpty()) {
-            throw new RuntimeException(
-                    "No eligible member package available"
-            );
-        }
-
-        return packages.get(0);
+        return memberPackageRepository
+                .findFirstByMemberIdAndStatusAndSessionsRemainingGreaterThanAndStartDateLessThanEqualAndEndDateGreaterThanEqualOrderByEndDateAscIdAsc(
+                        member.getId(), MemberPackageStatus.ACTIVE, 0, today, today
+                )
+                .orElseThrow(() -> new RuntimeException("No eligible member package available"));
     }
 
     private void validateMemberPackage(
@@ -580,8 +565,9 @@ public class PTBookingServiceImpl implements PTBookingService {
     private void restoreMemberPackage(
             PTBooking booking
     ) {
-        MemberPackage memberPackage =
-                booking.getMemberPackage();
+        MemberPackage memberPackage = memberPackageRepository
+                .findByIdForUpdate(booking.getMemberPackage().getId())
+                .orElseThrow(() -> new RuntimeException("Member package not found"));
 
         memberPackage.setSessionsRemaining(
                 memberPackage.getSessionsRemaining() + 1
@@ -641,6 +627,18 @@ public class PTBookingServiceImpl implements PTBookingService {
                     "Trainer account is not active"
             );
         }
+    }
+
+    private PTBooking findBookingForUpdate(Long id) {
+        if (id == null) {
+            throw new RuntimeException("Booking ID is required");
+        }
+
+        Long timeSlotId = ptBookingRepository.findTimeSlotIdByBookingId(id)
+                .orElseThrow(() -> new RuntimeException("PT booking not found"));
+        trainerTimeSlotRepository.findByIdForUpdate(timeSlotId)
+                .orElseThrow(() -> new RuntimeException("Trainer time slot not found"));
+        return findBookingById(id);
     }
 
     private PTBooking findBookingById(Long id) {

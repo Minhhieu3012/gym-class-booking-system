@@ -20,5 +20,5 @@ spring:
       datetime:
         write-dates-as-timestamps: false
 jwt:
-  secret: your-super-secret-key-that-is-at-least-32-characters-long
+  secret: ${GYM_JWT_SECRET:}
   access-expiration: 604800000 # 7 days

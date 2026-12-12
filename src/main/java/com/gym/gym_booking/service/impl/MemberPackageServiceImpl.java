@@ -252,7 +252,7 @@ public class MemberPackageServiceImpl
 
         List<MemberPackage> expiredPackages =
                 memberPackageRepository
-                        .findByStatusAndEndDateBefore(
+                        .findByStatusAndEndDateBeforeOrderByIdAsc(
                                 MemberPackageStatus.ACTIVE,
                                 today
                         );
@@ -276,7 +276,7 @@ public class MemberPackageServiceImpl
             LocalDate newEndDate,
             String reason
     ) {
-        MemberPackage memberPackage = memberPackageRepository.findById(id)
+        MemberPackage memberPackage = memberPackageRepository.findByIdForUpdate(id)
                 .orElseThrow(() -> new RuntimeException("Gói tập hội viên không tồn tại với ID: " + id));
 
         if (sessionsAdjustment != null) {
