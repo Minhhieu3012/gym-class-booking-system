@@ -2,6 +2,7 @@ package com.gym.gym_booking.service;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.Locale;
 import java.util.List;
@@ -19,6 +20,44 @@ public class AnalyticsReportService {
 
     public AnalyticsReportService(JdbcTemplate jdbc) {
         this.jdbc = jdbc;
+    }
+
+    @Transactional(readOnly = true)
+    public Overview overview(LocalDate from, LocalDate to) {
+        validateRange(from, to);
+        return jdbc.queryForObject(BOUNDS + """
+                , booking_events AS (
+                    SELECT b.status, b.attendance_status, c.start_time
+                    FROM class_bookings b JOIN gym_classes c ON c.id = b.gym_class_id
+                    UNION ALL
+                    SELECT b.status, b.attendance_status, s.start_time
+                    FROM pt_bookings b JOIN trainer_time_slots s ON s.id = b.trainer_time_slot_id
+                ), booking_totals AS (
+                    SELECT COUNT(*) FILTER (WHERE status = 'CONFIRMED') AS active_bookings,
+                           COUNT(*) FILTER (WHERE attendance_status = 'PRESENT') AS present_bookings,
+                           COUNT(*) FILTER (WHERE attendance_status IN ('PRESENT', 'ABSENT')) AS marked_bookings
+                    FROM booking_events CROSS JOIN bounds d
+                    WHERE (d.first_day IS NULL OR start_time >= d.first_day)
+                      AND (d.last_day IS NULL OR start_time < d.last_day + 1)
+                )
+                SELECT (SELECT COUNT(*) FROM users WHERE role = 'MEMBER') AS members,
+                       (SELECT COUNT(*) FROM users WHERE role = 'TRAINER') AS trainers,
+                       (SELECT COUNT(*) FROM gym_classes c CROSS JOIN bounds d
+                        WHERE c.status <> 'CANCELLED' AND c.end_time <= ?
+                          AND (d.first_day IS NULL OR c.start_time >= d.first_day)
+                          AND (d.last_day IS NULL OR c.start_time < d.last_day + 1)) AS conducted,
+                       (SELECT COALESCE(SUM(amount), 0) FROM transactions t CROSS JOIN bounds d
+                        WHERE t.status = 'SUCCESS'
+                          AND (d.first_day IS NULL OR COALESCE(t.completed_at, t.created_at) >= d.first_day)
+                          AND (d.last_day IS NULL OR COALESCE(t.completed_at, t.created_at) < d.last_day + 1)) AS revenue,
+                       active_bookings, present_bookings, marked_bookings
+                FROM booking_totals
+                """, (row, n) -> {
+                    long marked = row.getLong("marked_bookings");
+                    double attendanceRate = marked == 0 ? 0.0 : 100.0 * row.getLong("present_bookings") / marked;
+                    return new Overview(row.getLong("members"), row.getLong("trainers"), row.getLong("conducted"),
+                            row.getBigDecimal("revenue"), attendanceRate, row.getLong("active_bookings"));
+                }, from, to, LocalDateTime.now());
     }
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
@@ -126,6 +165,8 @@ public class AnalyticsReportService {
         }
     }
 
+    public record Overview(long totalMembers, long totalTrainers, long totalClassesConducted,
+                           BigDecimal totalMockRevenue, double attendanceRate, long activeBookingsCount) {}
     public record TopClass(String classTitle, long bookingCount, BigDecimal fillRate) {}
     public record TopTrainer(long trainerId, String trainerName, long totalPTSessions, BigDecimal avgRating) {}
     public record TopPerformers(List<TopClass> topClasses, List<TopTrainer> topTrainers) {}
