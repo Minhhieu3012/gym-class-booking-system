@@ -11,9 +11,13 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 
 import java.util.List;
+import java.util.Optional;
 
 @Repository
 public interface ClassBookingRepository extends JpaRepository<ClassBooking, Long> {
+
+    @Query("SELECT booking.gymClass.id FROM ClassBooking booking WHERE booking.id = :id")
+    Optional<Long> findGymClassIdByBookingId(@Param("id") Long id);
 
     @Query("SELECT cb FROM ClassBooking cb WHERE cb.member.id = :memberId AND cb.status = :status")
     List<ClassBooking> findByMemberIdAndStatus(

@@ -1,0 +1,290 @@
+package com.gym.gym_booking;
+
+import com.gym.gym_booking.dto.class_booking.ClassBookingCreateRequestDTO;
+import com.gym.gym_booking.dto.pt_booking.PTBookingCreateRequestDTO;
+import com.gym.gym_booking.service.ClassBookingService;
+import com.gym.gym_booking.service.PTBookingService;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.transaction.support.TransactionTemplate;
+
+import java.time.Duration;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.function.Supplier;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+@SpringBootTest
+class BookingConcurrencyTests {
+
+    @Autowired
+    private ClassBookingService classBookings;
+    @Autowired
+    private PTBookingService ptBookings;
+    @Autowired
+    private JdbcTemplate jdbc;
+    @Autowired
+    private TransactionTemplate transactions;
+
+    private final String fixture = "booking-qa-" + UUID.randomUUID();
+    private final List<Long> userIds = new ArrayList<>();
+    private final List<Long> classIds = new ArrayList<>();
+    private final List<Long> slotIds = new ArrayList<>();
+    private long trainerId;
+    private long classTypeId;
+    private long roomId;
+    private long packageId;
+
+    @BeforeEach
+    void createFixtures() {
+        trainerId = createUser(fixture + "-trainer@example.test", "TRAINER");
+        classTypeId = insert("""
+                INSERT INTO class_types (name, is_active) VALUES (?, true) RETURNING id
+                """, fixture);
+        roomId = insert("""
+                INSERT INTO rooms (name, capacity, status) VALUES (?, 10, 'ACTIVE') RETURNING id
+                """, fixture);
+        packageId = insert("""
+                INSERT INTO packages (name, price, duration_days, session_count, is_active)
+                VALUES (?, 100, 30, 5, true) RETURNING id
+                """, fixture);
+    }
+
+    @AfterEach
+    void removeFixtures() {
+        for (Long id : classIds) {
+            jdbc.update("DELETE FROM class_bookings WHERE gym_class_id = ?", id);
+            jdbc.update("DELETE FROM gym_classes WHERE id = ?", id);
+        }
+        for (Long id : slotIds) {
+            jdbc.update("DELETE FROM pt_bookings WHERE trainer_time_slot_id = ?", id);
+            jdbc.update("DELETE FROM trainer_time_slots WHERE id = ?", id);
+        }
+        for (Long id : userIds) {
+            jdbc.update("DELETE FROM notifications WHERE user_id = ?", id);
+            jdbc.update("DELETE FROM member_packages WHERE member_id = ?", id);
+            jdbc.update("DELETE FROM users WHERE id = ?", id);
+        }
+        jdbc.update("DELETE FROM packages WHERE id = ?", packageId);
+        jdbc.update("DELETE FROM rooms WHERE id = ?", roomId);
+        jdbc.update("DELETE FROM class_types WHERE id = ?", classTypeId);
+    }
+
+    @Test
+    void twoMembersCannotTakeTheLastClassSeat() throws Exception {
+        Member first = createMember(2);
+        Member second = createMember(2);
+        long group = createClass(1);
+
+        List<String> results = runTogether("gym_classes", group,
+                () -> bookClass(first, group, first.packageId()),
+                () -> bookClass(second, group, second.packageId()));
+
+        assertThat(results).containsExactlyInAnyOrder("accepted", "Gym class is not available for booking");
+        assertThat(number("SELECT count(*) FROM class_bookings WHERE gym_class_id = ?", group)).isEqualTo(1);
+        assertThat(number("SELECT current_count FROM gym_classes WHERE id = ?", group)).isEqualTo(1);
+        assertThat(remaining(first) + remaining(second)).isEqualTo(3);
+    }
+
+    @Test
+    void twoMembersCannotReserveTheSamePersonalTrainingSlot() throws Exception {
+        Member first = createMember(2);
+        Member second = createMember(2);
+        long slot = createSlot();
+
+        List<String> results = runTogether("trainer_time_slots", slot,
+                () -> bookPt(first, slot, first.packageId()),
+                () -> bookPt(second, slot, second.packageId()));
+
+        assertThat(results).containsExactlyInAnyOrder("accepted", "Trainer time slot is not available");
+        assertThat(number("SELECT count(*) FROM pt_bookings WHERE trainer_time_slot_id = ?", slot)).isEqualTo(1);
+        assertThat(jdbc.queryForObject("SELECT status FROM trainer_time_slots WHERE id = ?", String.class, slot))
+                .isEqualTo("BOOKED");
+        assertThat(remaining(first) + remaining(second)).isEqualTo(3);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void classAndPersonalTrainingCannotSpendTheSameLastPackageSession(boolean choosePackageExplicitly) throws Exception {
+        Member member = createMember(1);
+        long group = createClass(4);
+        long slot = createSlot();
+        Long selectedPackage = choosePackageExplicitly ? member.packageId() : null;
+
+        List<String> results = runTogether("member_packages", member.packageId(),
+                () -> bookClass(member, group, selectedPackage),
+                () -> bookPt(member, slot, selectedPackage));
+
+        assertThat(results).containsExactlyInAnyOrder("accepted", choosePackageExplicitly
+                ? "Member package has no remaining sessions"
+                : "No eligible member package available");
+        assertThat(remaining(member)).isZero();
+        int classCount = number("SELECT count(*) FROM class_bookings WHERE gym_class_id = ?", group);
+        int ptCount = number("SELECT count(*) FROM pt_bookings WHERE trainer_time_slot_id = ?", slot);
+        assertThat(classCount + ptCount).isEqualTo(1);
+        assertThat(number("SELECT current_count FROM gym_classes WHERE id = ?", group)).isEqualTo(classCount);
+        assertThat(jdbc.queryForObject("SELECT status FROM trainer_time_slots WHERE id = ?", String.class, slot))
+                .isEqualTo(ptCount == 1 ? "BOOKED" : "AVAILABLE");
+    }
+
+    @Test
+    void concurrentCancellationReturnsTheClassSessionOnlyOnce() throws Exception {
+        Member member = createMember(1);
+        long group = createClass(1);
+        long booking = bookClass(member, group, member.packageId());
+
+        List<String> results = runTogether("gym_classes", group,
+                () -> asMember(member, () -> classBookings.cancelBooking(booking, "Change of plans")),
+                () -> asMember(member, () -> classBookings.cancelBooking(booking, "Change of plans")));
+
+        assertThat(results).containsExactlyInAnyOrder("accepted", "Only CONFIRMED booking can be cancelled");
+        assertThat(remaining(member)).isEqualTo(1);
+        assertThat(number("SELECT current_count FROM gym_classes WHERE id = ?", group)).isZero();
+    }
+
+    private List<String> runTogether(String table, long id, Supplier<?> first, Supplier<?> second) throws Exception {
+        ExecutorService executor = Executors.newFixedThreadPool(2);
+        List<Future<String>> results = new ArrayList<>(2);
+        try {
+            transactions.executeWithoutResult(status -> {
+                // Park both transactions on the same fixture row until they reach the contention point.
+                jdbc.queryForObject("SELECT id FROM " + table + " WHERE id = ? FOR NO KEY UPDATE", Long.class, id);
+                results.add(executor.submit(() -> attempt(first)));
+                results.add(executor.submit(() -> attempt(second)));
+                long deadline = System.nanoTime() + Duration.ofSeconds(10).toNanos();
+                while (System.nanoTime() < deadline) {
+                    jdbc.execute("SELECT pg_stat_clear_snapshot()");
+                    int blocked = jdbc.queryForObject("""
+                            SELECT count(*) FROM pg_stat_activity
+                            WHERE application_name = ? AND wait_event_type = 'Lock'
+                            """, Integer.class, fixture);
+                    if (blocked == 2) {
+                        return;
+                    }
+                    if (results.stream().anyMatch(Future::isDone)) {
+                        throw new AssertionError("A booking transaction ended before reaching the shared row");
+                    }
+                    try {
+                        Thread.sleep(10);
+                    } catch (InterruptedException interrupted) {
+                        Thread.currentThread().interrupt();
+                        throw new AssertionError(interrupted);
+                    }
+                }
+                throw new AssertionError("Both booking transactions should contend for the same row");
+            });
+
+            return List.of(results.get(0).get(10, TimeUnit.SECONDS), results.get(1).get(10, TimeUnit.SECONDS));
+        } finally {
+            executor.shutdownNow();
+            executor.awaitTermination(10, TimeUnit.SECONDS);
+        }
+    }
+
+    private String attempt(Supplier<?> operation) {
+        try {
+            transactions.executeWithoutResult(status -> {
+                jdbc.queryForObject("SELECT set_config('application_name', ?, true)", String.class, fixture);
+                operation.get();
+            });
+            return "accepted";
+        } catch (RuntimeException rejected) {
+            return rejected.getMessage();
+        }
+    }
+
+    private long bookClass(Member member, long group, Long selectedPackage) {
+        var request = new ClassBookingCreateRequestDTO();
+        request.setGymClassId(group);
+        request.setMemberPackageId(selectedPackage);
+        return asMember(member, () -> classBookings.createBooking(request)).getId();
+    }
+
+    private long bookPt(Member member, long slot, Long selectedPackage) {
+        var request = new PTBookingCreateRequestDTO();
+        request.setTrainerTimeSlotId(slot);
+        request.setMemberPackageId(selectedPackage);
+        request.setSessionNote("Personal training QA");
+        return asMember(member, () -> ptBookings.createBooking(request)).getId();
+    }
+
+    private <T> T asMember(Member member, Supplier<T> action) {
+        SecurityContextHolder.getContext().setAuthentication(
+                UsernamePasswordAuthenticationToken.authenticated(member.email(), null, List.of()));
+        try {
+            return action.get();
+        } finally {
+            SecurityContextHolder.clearContext();
+        }
+    }
+
+    private Member createMember(int sessions) {
+        String email = fixture + "-" + userIds.size() + "@example.test";
+        long memberId = createUser(email, "MEMBER");
+        long memberPackageId = insert("""
+                INSERT INTO member_packages (start_date, end_date, sessions_remaining, status, member_id, package_id)
+                VALUES (?, ?, ?, 'ACTIVE', ?, ?) RETURNING id
+                """, LocalDate.now().minusDays(1), LocalDate.now().plusDays(30), sessions, memberId, packageId);
+        return new Member(email, memberPackageId);
+    }
+
+    private long createUser(String email, String role) {
+        long id = insert("""
+                INSERT INTO users (email, password, full_name, role, status, created_at, updated_at)
+                VALUES (?, 'test-authentication-unused', 'Booking QA', ?, 'ACTIVE', now(), now()) RETURNING id
+                """, email, role);
+        userIds.add(id);
+        return id;
+    }
+
+    private long createClass(int capacity) {
+        LocalDateTime starts = LocalDateTime.now().plusDays(3);
+        long id = insert("""
+                INSERT INTO gym_classes
+                (title, max_capacity, current_count, start_time, end_time, status, class_type_id, trainer_id, room_id, created_by)
+                VALUES (?, ?, 0, ?, ?, 'SCHEDULED', ?, ?, ?, ?) RETURNING id
+                """, fixture, capacity, starts, starts.plusHours(1), classTypeId, trainerId, roomId, trainerId);
+        classIds.add(id);
+        return id;
+    }
+
+    private long createSlot() {
+        LocalDateTime starts = LocalDateTime.now().plusDays(4);
+        long id = insert("""
+                INSERT INTO trainer_time_slots (start_time, end_time, status, trainer_id)
+                VALUES (?, ?, 'AVAILABLE', ?) RETURNING id
+                """, starts, starts.plusHours(1), trainerId);
+        slotIds.add(id);
+        return id;
+    }
+
+    private long insert(String sql, Object... values) {
+        return jdbc.queryForObject(sql, Long.class, values);
+    }
+
+    private int number(String sql, long id) {
+        return jdbc.queryForObject(sql, Integer.class, id);
+    }
+
+    private int remaining(Member member) {
+        return number("SELECT sessions_remaining FROM member_packages WHERE id = ?", member.packageId());
+    }
+
+    private record Member(String email, long packageId) {}
+}

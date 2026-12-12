@@ -4,7 +4,9 @@ import com.gym.gym_booking.entity.TrainerTimeSlot;
 import com.gym.gym_booking.enums.TimeSlotStatus;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -15,6 +17,10 @@ import java.util.Optional;
 public interface TrainerTimeSlotRepository
         extends JpaRepository<TrainerTimeSlot, Long>,
         JpaSpecificationExecutor<TrainerTimeSlot> {
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT resource FROM TrainerTimeSlot resource WHERE resource.id = :id")
+    Optional<TrainerTimeSlot> findByIdForUpdate(@Param("id") Long id);
 
     Page<TrainerTimeSlot> findByTrainerId(
             Long trainerId,

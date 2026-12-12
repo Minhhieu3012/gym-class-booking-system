@@ -14,16 +14,17 @@ import java.util.Date;
 @Service
 public class JwtService {
 
-    @Value("${jwt.secret}")
-    private String secret;
+    private final SecretKey signingKey;
+    private final long accessExpiration;
 
-    @Value("${jwt.access-expiration}")
-    private long accessExpiration;
-
-    private SecretKey getSigningKey() {
-        return Keys.hmacShaKeyFor(
-                secret.getBytes(StandardCharsets.UTF_8)
-        );
+    public JwtService(@Value("${jwt.secret}") String secret,
+                      @Value("${jwt.access-expiration}") long accessExpiration) {
+        byte[] secretBytes = secret.getBytes(StandardCharsets.UTF_8);
+        if (secret.isBlank() || secretBytes.length < 32) {
+            throw new IllegalArgumentException("GYM_JWT_SECRET must contain at least 32 UTF-8 bytes");
+        }
+        this.signingKey = Keys.hmacShaKeyFor(secretBytes);
+        this.accessExpiration = accessExpiration;
     }
 
     public String generateAccessToken(UserDetails userDetails) {
@@ -39,7 +40,7 @@ public class JwtService {
                 .claim("type", "access")
                 .issuedAt(now)
                 .expiration(expiry)
-                .signWith(getSigningKey())
+                .signWith(signingKey)
                 .compact();
     }
 
@@ -59,7 +60,11 @@ public class JwtService {
 
         String username = extractUsername(token);
 
-        return username.equals(userDetails.getUsername())
+        return userDetails.isEnabled()
+                && userDetails.isAccountNonLocked()
+                && userDetails.isAccountNonExpired()
+                && userDetails.isCredentialsNonExpired()
+                && username.equals(userDetails.getUsername())
                 && "access".equals(extractTokenType(token))
                 && !isTokenExpired(token);
     }
@@ -74,7 +79,7 @@ public class JwtService {
     private Claims extractAllClaims(String token) {
 
         return Jwts.parser()
-                .verifyWith(getSigningKey())
+                .verifyWith(signingKey)
                 .build()
                 .parseSignedClaims(token)
                 .getPayload();

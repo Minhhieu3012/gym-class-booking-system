@@ -191,6 +191,12 @@ spring:
 
 #### 4. Run the backend
 
+Set `GYM_JWT_SECRET` to a randomly generated signing secret of at least 32 bytes, shared by all backend instances in the same environment. After upgrading from the bundled signing key, replace it and sign in again to obtain a new token.
+
+For a fresh database, set `GYM_ADMIN_BOOTSTRAP_EMAIL` and `GYM_ADMIN_BOOTSTRAP_PASSWORD` before starting the backend to create the first administrator. Use a unique strong password and clear the variables after setup. Startup skips provisioning if an administrator already exists. Existing installations must rotate any password assigned by the old default seed.
+
+Additional administrators are created by a signed-in administrator using `POST /auth/register-admin`.
+
 From the project root directory:
 
 **Windows:**
@@ -241,6 +247,10 @@ postman_collection.json
 ```
 
 Import this file into **Postman** to test the available REST API endpoints.
+
+#### Booking Integrity Audit
+
+Run [the read-only audit](scripts/audit-booking-integrity.sql) with a PostgreSQL connection to inspect class capacity, duplicate PT reservations, and possible package balance discrepancies. Review balance findings against package edits and manual adjustments before correcting any data.
 
 ## License
 

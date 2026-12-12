@@ -379,6 +379,12 @@ MEMBER / TRAINER / ADMIN
 
 ---
 
+## 2.8. Register Administrator
+
+An authenticated `ADMIN` can call `POST /auth/register-admin` with the same request body as member registration. Successful registration returns `201 Created`. Guests receive `401 Unauthorized` and signed-in members or trainers receive `403 Forbidden`.
+
+---
+
 # 3. User APIs
 
 ## 3.1. Get My Profile

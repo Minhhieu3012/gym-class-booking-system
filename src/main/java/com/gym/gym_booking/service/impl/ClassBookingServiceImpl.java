@@ -22,7 +22,6 @@ import org.springframework.stereotype.Service;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
-import java.util.List;
 
 @Service
 public class ClassBookingServiceImpl implements ClassBookingService {
@@ -68,7 +67,7 @@ public class ClassBookingServiceImpl implements ClassBookingService {
         }
 
         GymClass gymClass =
-                gymClassRepository.findById(
+                gymClassRepository.findByIdForUpdate(
                         request.getGymClassId()
                 ).orElseThrow(() ->
                         new RuntimeException(
@@ -143,7 +142,7 @@ public class ClassBookingServiceImpl implements ClassBookingService {
         if (request.getMemberPackageId() != null) {
 
             memberPackage =
-                    memberPackageRepository.findById(
+                    memberPackageRepository.findByIdForUpdate(
                             request.getMemberPackageId()
                     ).orElseThrow(() ->
                             new RuntimeException(
@@ -437,7 +436,7 @@ public class ClassBookingServiceImpl implements ClassBookingService {
         validateMember(member);
 
         ClassBooking booking =
-                findBookingById(id);
+                findBookingForUpdate(id);
 
         /*
          * Chỉ Member sở hữu booking mới được cancel.
@@ -508,8 +507,9 @@ public class ClassBookingServiceImpl implements ClassBookingService {
             }
         }
 
-        MemberPackage memberPackage =
-                booking.getMemberPackage();
+        MemberPackage memberPackage = memberPackageRepository
+                .findByIdForUpdate(booking.getMemberPackage().getId())
+                .orElseThrow(() -> new RuntimeException("Member package not found"));
 
         /*
          * Hoàn lại session.
@@ -616,7 +616,7 @@ public class ClassBookingServiceImpl implements ClassBookingService {
         validateManagementUser(currentUser);
 
         ClassBooking booking =
-                findBookingById(id);
+                findBookingForUpdate(id);
 
         GymClass gymClass =
                 booking.getGymClass();
@@ -703,31 +703,15 @@ public class ClassBookingServiceImpl implements ClassBookingService {
     // MEMBER PACKAGE
     // =========================================================
 
-    private MemberPackage findEligibleMemberPackage(
-            User member
-    ) {
-
+    private MemberPackage findEligibleMemberPackage(User member) {
         LocalDate today =
                 LocalDate.now();
 
-        List<MemberPackage> packages =
-                memberPackageRepository
-                        .findByMemberIdAndStatusAndSessionsRemainingGreaterThanAndStartDateLessThanEqualAndEndDateGreaterThanEqualOrderByEndDateAsc(
-                                member.getId(),
-                                MemberPackageStatus.ACTIVE,
-                                0,
-                                today,
-                                today
-                        );
-
-        if (packages.isEmpty()) {
-
-            throw new RuntimeException(
-                    "No eligible member package available"
-            );
-        }
-
-        return packages.get(0);
+        return memberPackageRepository
+                .findFirstByMemberIdAndStatusAndSessionsRemainingGreaterThanAndStartDateLessThanEqualAndEndDateGreaterThanEqualOrderByEndDateAscIdAsc(
+                        member.getId(), MemberPackageStatus.ACTIVE, 0, today, today
+                )
+                .orElseThrow(() -> new RuntimeException("No eligible member package available"));
     }
 
     private void validateMemberPackage(
@@ -898,6 +882,14 @@ public class ClassBookingServiceImpl implements ClassBookingService {
     // =========================================================
     // COMMON
     // =========================================================
+
+    private ClassBooking findBookingForUpdate(Long id) {
+        Long gymClassId = classBookingRepository.findGymClassIdByBookingId(id)
+                .orElseThrow(() -> new RuntimeException("Class booking not found"));
+        gymClassRepository.findByIdForUpdate(gymClassId)
+                .orElseThrow(() -> new RuntimeException("Gym class not found"));
+        return findBookingById(id);
+    }
 
     private ClassBooking findBookingById(
             Long id

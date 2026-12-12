@@ -428,7 +428,7 @@ public class GymClassServiceImpl implements GymClassService {
 
         GymClass gymClass =
                 gymClassRepository
-                        .findById(id)
+                        .findByIdForUpdate(id)
                         .orElseThrow(() ->
                                 new RuntimeException(
                                         "Class not found"
@@ -701,7 +701,7 @@ public class GymClassServiceImpl implements GymClassService {
 
         GymClass gymClass =
                 gymClassRepository
-                        .findById(id)
+                        .findByIdForUpdate(id)
                         .orElseThrow(() ->
                                 new RuntimeException(
                                         "Class not found"
@@ -743,7 +743,7 @@ public class GymClassServiceImpl implements GymClassService {
 
         GymClass gymClass =
                 gymClassRepository
-                        .findById(id)
+                        .findByIdForUpdate(id)
                         .orElseThrow(() ->
                                 new RuntimeException(
                                         "Class not found"
