@@ -18,6 +18,19 @@ import type {
   TrainerTimeSlotQueryParams,
 } from "../models/booking";
 
+async function collectPages<T>(
+  fetchPage: (page: number) => Promise<Pick<PageResponse<T>, "content" | "totalPages"> | T[]>,
+): Promise<T[]> {
+  const items: T[] = [];
+  for (let page = 0; ; page++) {
+    const result = await fetchPage(page);
+    if (Array.isArray(result)) return items.concat(result);
+
+    items.push(...result.content);
+    if (page + 1 >= (result.totalPages ?? 1)) return items;
+  }
+}
+
 export class BookingService {
   // =============
   // LUỒNG CLASS
@@ -46,6 +59,12 @@ export class BookingService {
       { params },
     );
     return data;
+  }
+
+  getAllMyClassBookings(
+    params: Omit<ClassBookingQueryParams, "page">,
+  ): Promise<ClassBooking[]> {
+    return collectPages((page) => this.getMyClassBookings({ ...params, page }));
   }
 
   async cancelClassBooking(
@@ -78,15 +97,25 @@ export class BookingService {
     trainerId: number,
     params?: TrainerTimeSlotQueryParams,
   ): Promise<TrainerTimeSlot[]> {
-    const { data } = await apiClient.get<
-      { content?: TrainerTimeSlot[] } | TrainerTimeSlot[]
-    >(`/trainers/${trainerId}/time-slots`, {
-      params,
-    });
-    if (Array.isArray(data)) {
-      return data;
-    }
-    return data.content ?? [];
+    const data = await this.getTrainerTimeSlotPage(trainerId, params);
+    return Array.isArray(data) ? data : data.content ?? [];
+  }
+
+  getAllTrainerTimeSlots(
+    trainerId: number,
+    params: Omit<TrainerTimeSlotQueryParams, "page">,
+  ): Promise<TrainerTimeSlot[]> {
+    return collectPages((page) => this.getTrainerTimeSlotPage(trainerId, { ...params, page }));
+  }
+
+  private async getTrainerTimeSlotPage(
+    trainerId: number,
+    params?: TrainerTimeSlotQueryParams,
+  ): Promise<PageResponse<TrainerTimeSlot> | TrainerTimeSlot[]> {
+    const { data } = await apiClient.get<PageResponse<TrainerTimeSlot> | TrainerTimeSlot[]>(
+      `/trainers/${trainerId}/time-slots`, { params },
+    );
+    return data;
   }
 
   async createTimeSlot(

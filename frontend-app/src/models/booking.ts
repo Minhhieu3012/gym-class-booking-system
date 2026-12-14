@@ -175,6 +175,7 @@ export interface ClassQueryParams {
 export interface ClassBookingQueryParams {
   page?: number;
   size?: number;
+  sort?: string;
   gymClassId?: number;
   memberId?: number;
   trainerId?: number;
@@ -201,4 +202,5 @@ export interface TrainerTimeSlotQueryParams {
   status?: TimeSlotStatus;
   page?: number;
   size?: number;
+  sort?: string;
 }

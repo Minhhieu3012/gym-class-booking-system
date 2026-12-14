@@ -837,10 +837,11 @@ async function handleOpenRescheduleModal(
 
   try {
     const from = formatLocalDateTimeParam(new Date());
-    const slots = await bookingService.getTrainerTimeSlots(trainerId, {
+    const slots = await bookingService.getAllTrainerTimeSlots(trainerId, {
       status: "AVAILABLE",
       from,
       size: 50,
+      sort: "id,asc",
     });
 
     // Tránh ghi đè nếu người dùng đã đóng modal hoặc mở một lịch khác

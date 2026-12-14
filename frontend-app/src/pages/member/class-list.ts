@@ -19,6 +19,8 @@ declare const bootstrap: {
   Toast: new (el: Element, options?: unknown) => { show(): void; hide(): void };
 };
 
+let classListRequestVersion = 0;
+
 /**
  * Lấy ngày hôm nay dưới dạng YYYY-MM-DD theo giờ địa phương
  */
@@ -170,6 +172,7 @@ export async function loadClasses(
   if (!container) return;
 
   // Hiển thị loading spinner
+  const requestVersion = ++classListRequestVersion;
   container.innerHTML = `
     <div class="col-12 text-center py-5">
       <div class="spinner-border text-danger" role="status">
@@ -201,29 +204,23 @@ export async function loadClasses(
     }
 
     const shouldFetchMyBookings = isAuthenticated() && hasRole("MEMBER");
-    const [response, myBookingsRes] = await Promise.all([
+    const [response, myBookings] = await Promise.all([
       bookingService.getClasses(params),
       shouldFetchMyBookings
-        ? bookingService
-            .getMyClassBookings({ status: "CONFIRMED", size: 200 })
-            .catch(() => null)
-        : Promise.resolve(null),
+        ? bookingService.getAllMyClassBookings({ status: "CONFIRMED", size: 200, sort: "id,asc" })
+        : Promise.resolve<ClassBooking[]>([]),
     ]);
+    if (requestVersion !== classListRequestVersion || !container.isConnected) return;
     const classes: GymClass[] = Array.isArray(response)
       ? response
       : (response?.content ?? []);
 
     const bookedClassIds = new Set<number>();
-    if (myBookingsRes) {
-      const myBookings: ClassBooking[] = Array.isArray(myBookingsRes)
-        ? myBookingsRes
-        : (myBookingsRes?.content ?? []);
-      for (const b of myBookings) {
-        if (b.status && b.status !== "CONFIRMED") continue;
-        const cid = b.gymClassId ?? b.gymClass?.id;
-        if (typeof cid === "number") {
-          bookedClassIds.add(cid);
-        }
+    for (const booking of myBookings) {
+      if (booking.status && booking.status !== "CONFIRMED") continue;
+      const classId = booking.gymClassId ?? booking.gymClass?.id;
+      if (typeof classId === "number") {
+        bookedClassIds.add(classId);
       }
     }
 
@@ -411,6 +408,7 @@ export async function loadClasses(
       })
       .join("");
   } catch (error) {
+    if (requestVersion !== classListRequestVersion || !container.isConnected) return;
     console.error("Lỗi khi tải danh sách lớp học:", error);
     container.innerHTML = `
       <div class="col-12">

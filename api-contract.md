@@ -1966,7 +1966,7 @@ TRAINER
 
 ---
 
-## 10.6. Reschedule PT Booking [DEFERRED] - Chuyển sang Phase sau
+## 10.6. Reschedule PT Booking
 
 ### Endpoint
 
@@ -1982,7 +1982,7 @@ MEMBER
 
 ### Description
 
-Reschedule a confirmed PT session to a new available time slot with the same trainer.
+A member can reschedule their own `PENDING` or `CONFIRMED` PT booking to a different time slot with the same trainer.
 
 ### Request Body
 
@@ -1994,10 +1994,11 @@ Reschedule a confirmed PT session to a new available time slot with the same tra
 
 ### Business Rules
 
-- Must be rescheduled at least 24 hours prior to the original start time.
-- newTimeSlotId must be AVAILABLE and belong to the same trainer.
-- Releases old slot back to AVAILABLE; marks new slot as BOOKED.
-- Retains original memberPackageId with no additional session deducted.
+- The original session must start at least 24 hours after the request. Exactly 24 hours is allowed.
+- The new slot must be `AVAILABLE`, belong to the same trainer, start in the future, and have no scheduling conflicts for the member or trainer.
+- The old slot becomes `AVAILABLE` and the new slot becomes `BOOKED`.
+- A `PENDING` booking stays pending approval. A `CONFIRMED` booking stays confirmed.
+- The booking keeps its original `memberPackageId` and consumes no additional session.
 
 ### Success
 
@@ -2009,10 +2010,13 @@ Reschedule a confirmed PT session to a new available time slot with the same tra
 {
   "id": 200,
   "timeSlotId": 25,
+  "trainerTimeSlotId": 25,
   "status": "CONFIRMED",
   "message": "PT booking rescheduled successfully"
 }
 ```
+
+For a booking awaiting approval, the response returns `"status": "PENDING"`.
 
 ### Errors
 
