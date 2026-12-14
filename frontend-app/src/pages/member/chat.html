@@ -496,7 +496,8 @@
                     class="rounded-circle avatar-img shadow-sm"
                   />
                   <span
-                    class="status-pulse-dot position-absolute bottom-0 end-0"
+                    id="chat-header-pulse"
+                    class="status-pulse-dot position-absolute bottom-0 end-0 d-none"
                   ></span>
                 </div>
                 <div class="chat-header-user">
@@ -505,21 +506,22 @@
                       id="chat-header-name"
                       class="h6 fw-bold mb-0 text-truncate"
                     >
-                      HLV Minh Tuấn
+                      Chọn cuộc trò chuyện
                     </h2>
                     <span
                       id="chat-header-badge"
-                      class="badge bg-danger-subtle text-danger border border-danger-subtle d-none d-sm-inline-block"
-                      >HLV Thể Hình</span
-                    >
+                      class="badge bg-danger-subtle text-danger border border-danger-subtle d-none"
+                    ></span>
                   </div>
-                  <div class="d-flex align-items-center gap-1 mt-0">
+                  <div
+                    id="chat-header-status-row"
+                    class="d-flex align-items-center gap-1 mt-0 d-none"
+                  >
                     <span class="online-indicator"></span>
                     <small
                       id="chat-header-status"
                       class="text-success fw-medium"
-                      >Đang hoạt động</small
-                    >
+                    ></small>
                   </div>
                 </div>
               </div>
@@ -697,6 +699,7 @@
                 class="btn btn-icon btn-action-circle"
                 title="Đính kèm hình ảnh"
                 aria-label="Đính kèm ảnh"
+                disabled
               >
                 <i class="bi bi-image fs-5"></i>
               </button>
@@ -708,6 +711,7 @@
                 class="btn btn-icon btn-action-circle"
                 title="Chèn biểu tượng cảm xúc"
                 aria-label="Emoji"
+                disabled
               >
                 <i class="bi bi-emoji-smile fs-5"></i>
               </button>
@@ -718,9 +722,10 @@
                   type="text"
                   id="chat-input"
                   class="form-control chat-input"
-                  placeholder="Nhập tin nhắn trao đổi tập luyện..."
+                  placeholder="Chọn cuộc trò chuyện để nhắn tin..."
                   autocomplete="off"
                   aria-label="Nhập nội dung tin nhắn"
+                  disabled
                 />
               </div>
 
@@ -730,6 +735,7 @@
                 id="btn-send"
                 class="btn btn-send btn-danger d-flex align-items-center justify-content-center gap-2 px-3 py-2"
                 aria-label="Gửi tin nhắn"
+                disabled
               >
                 <span class="d-none d-sm-inline fw-semibold">Gửi</span>
                 <i class="bi bi-send-fill"></i>

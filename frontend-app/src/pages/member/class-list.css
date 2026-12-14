@@ -224,6 +224,13 @@
   transform: none !important;
 }
 
+.btn-book-class.btn-booked-class:disabled {
+  background-color: #e8f5e9 !important;
+  color: #198754 !important;
+  border-color: #a3cfbb !important;
+  opacity: 1;
+}
+
 /* Empty State */
 .empty-classes-card {
   background: #ffffff;

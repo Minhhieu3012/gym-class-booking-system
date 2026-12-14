@@ -24,6 +24,46 @@ let currentReviewBookingId: number | null = null;
 let currentReviewBookingType: "class" | "pt" | null = null;
 let currentReviewButton: HTMLButtonElement | null = null;
 
+// State tạm lưu thông tin đổi lịch PT 1-1
+let currentRescheduleBookingId: number | null = null;
+let selectedRescheduleSlotId: number | null = null;
+let isRescheduling = false;
+let rescheduleFetchVersion = 0;
+
+const CANCEL_CUTOFF_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * Định dạng thời gian địa phương YYYY-MM-DDTHH:mm:ss (không có hậu tố Z, khớp LocalDateTime của Spring)
+ */
+function formatLocalDateTimeParam(date: Date): string {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, "0");
+  const d = String(date.getDate()).padStart(2, "0");
+  const hh = String(date.getHours()).padStart(2, "0");
+  const mm = String(date.getMinutes()).padStart(2, "0");
+  const ss = String(date.getSeconds()).padStart(2, "0");
+  return `${y}-${m}-${d}T${hh}:${mm}:${ss}`;
+}
+
+/**
+ * Chuyển đổi chuỗi thời gian sang timestamp (ms), trả về null nếu không hợp lệ
+ */
+function parseTimestamp(dateStr?: string | null): number | null {
+  if (!dateStr) return null;
+  const ms = new Date(dateStr).getTime();
+  return Number.isNaN(ms) ? null : ms;
+}
+
+/**
+ * Kiểm tra xem lịch hẹn còn cách thời điểm bắt đầu ít nhất 24 giờ hay không
+ * (Fail-open nếu thiếu hoặc không parse được startTime để server kiểm soát)
+ */
+function canCancelBooking(startStr?: string | null): boolean {
+  const startMs = parseTimestamp(startStr);
+  if (startMs === null) return true;
+  return startMs - Date.now() >= CANCEL_CUTOFF_MS;
+}
+
 /**
  * Định dạng thời gian và ngày tháng
  */
@@ -34,6 +74,7 @@ function formatDateTime(
   if (!startStr) return { time: "—", date: "—" };
   try {
     const start = new Date(startStr);
+    if (Number.isNaN(start.getTime())) return { time: "—", date: "—" };
     const startH = String(start.getHours()).padStart(2, "0");
     const startM = String(start.getMinutes()).padStart(2, "0");
     const d = String(start.getDate()).padStart(2, "0");
@@ -43,9 +84,11 @@ function formatDateTime(
     let endPart = "";
     if (endStr) {
       const end = new Date(endStr);
-      const endH = String(end.getHours()).padStart(2, "0");
-      const endM = String(end.getMinutes()).padStart(2, "0");
-      endPart = ` - ${endH}:${endM}`;
+      if (!Number.isNaN(end.getTime())) {
+        const endH = String(end.getHours()).padStart(2, "0");
+        const endM = String(end.getMinutes()).padStart(2, "0");
+        endPart = ` - ${endH}:${endM}`;
+      }
     }
 
     return {
@@ -95,6 +138,12 @@ function getStatusBadge(status: string): {
         label: "Đã hoàn tất",
         badgeClass: "status-badge-completed",
         cardClass: "status-completed",
+      };
+    case "NO_SHOW":
+      return {
+        label: "Vắng mặt",
+        badgeClass: "status-badge-no-show",
+        cardClass: "status-no-show",
       };
     default:
       return {
@@ -329,12 +378,20 @@ export async function loadMyClassBookings(): Promise<void> {
         const trainer = b.gymClass?.trainerName || b.trainerName || "Huấn luyện viên Gym";
         const roomName = b.gymClass?.roomName || b.roomName;
         const room = roomName ? `· Phòng: ${roomName}` : "";
-        const timeData = formatDateTime(b.gymClass?.startTime || b.startTime, b.gymClass?.endTime || b.endTime);
+        const startTimeStr = b.gymClass?.startTime || b.startTime;
+        const endTimeStr = b.gymClass?.endTime || b.endTime;
+        const timeData = formatDateTime(startTimeStr, endTimeStr);
         const statusInfo = getStatusBadge(b.status);
 
-        // CHỈ hiển thị nút Hủy lịch nếu status là CONFIRMED hoặc PENDING.
-        // TUYỆT ĐỐI KHÔNG làm nút Đổi lịch (Reschedule).
-        const canCancel = b.status === "CONFIRMED" || b.status === "PENDING";
+        // CHỈ hiển thị nút Hủy lịch nếu status là CONFIRMED và còn cách giờ bắt đầu >= 24 giờ.
+        const startMs = parseTimestamp(startTimeStr);
+        const isActiveBooking = b.status === "CONFIRMED";
+        const canCancel = isActiveBooking && canCancelBooking(startTimeStr);
+        const isWithinCutoff =
+          isActiveBooking &&
+          startMs !== null &&
+          startMs > Date.now() &&
+          !canCancel;
         const isCompleted = b.status === "COMPLETED";
 
         return `
@@ -373,7 +430,7 @@ export async function loadMyClassBookings(): Promise<void> {
                 }
               </div>
 
-              <div class="col-12 col-md-4 d-flex justify-content-md-end gap-2 flex-wrap">
+              <div class="col-12 col-md-4 d-flex justify-content-md-end align-items-center gap-2 flex-wrap">
                 ${
                   canCancel
                     ? `
@@ -389,7 +446,9 @@ export async function loadMyClassBookings(): Promise<void> {
                     <span class="ms-1">Hủy lịch</span>
                   </button>
                 `
-                    : ""
+                    : isWithinCutoff
+                      ? `<span class="text-muted small fst-italic">Không thể hủy (&lt; 24 giờ)</span>`
+                      : ""
                 }
                 ${
                   isCompleted
@@ -459,15 +518,32 @@ export async function loadMyPTBookings(): Promise<void> {
     container.innerHTML = bookings
       .map((b) => {
         const trainer = b.trainerName || `HLV #${b.trainerId}`;
-        const timeData = formatDateTime(
-          b.startTime || b.timeSlot?.startTime || b.trainerTimeSlot?.startTime,
-          b.endTime || b.timeSlot?.endTime || b.trainerTimeSlot?.endTime,
-        );
+        const startTimeStr =
+          b.startTime || b.timeSlot?.startTime || b.trainerTimeSlot?.startTime;
+        const endTimeStr =
+          b.endTime || b.timeSlot?.endTime || b.trainerTimeSlot?.endTime;
+        const timeData = formatDateTime(startTimeStr, endTimeStr);
         const statusInfo = getStatusBadge(b.status);
 
-        // CHỈ hiển thị nút Hủy lịch nếu status là CONFIRMED hoặc PENDING.
-        // TUYỆT ĐỐI KHÔNG làm nút Đổi lịch (Reschedule).
-        const canCancel = b.status === "CONFIRMED" || b.status === "PENDING";
+        const trainerId =
+          b.trainerId ?? b.trainerTimeSlot?.trainerId ?? b.timeSlot?.trainerId;
+        const currentSlotId =
+          b.trainerTimeSlotId ??
+          b.timeSlotId ??
+          b.trainerTimeSlot?.id ??
+          b.timeSlot?.id;
+        const currentTimeLabel = `${timeData.time} (${timeData.date})`;
+
+        // CHỈ hiển thị nút Đổi lịch & Hủy lịch nếu status là CONFIRMED hoặc PENDING và còn >= 24 giờ.
+        const startMs = parseTimestamp(startTimeStr);
+        const isActiveBooking =
+          b.status === "CONFIRMED" || b.status === "PENDING";
+        const canCancel = isActiveBooking && canCancelBooking(startTimeStr);
+        const isWithinCutoff =
+          isActiveBooking &&
+          startMs !== null &&
+          startMs > Date.now() &&
+          !canCancel;
         const isCompleted = b.status === "COMPLETED";
 
         return `
@@ -508,12 +584,35 @@ export async function loadMyPTBookings(): Promise<void> {
                     ? `<div class="note-box text-danger mt-2"><strong>Lý do từ chối từ HLV:</strong> ${escapeHtml(b.rejectReason)}</div>`
                     : ""
                 }
+                ${
+                  b.cancellationReason
+                    ? `<div class="note-box text-danger mt-2"><strong>Lý do hủy:</strong> ${escapeHtml(b.cancellationReason)}</div>`
+                    : ""
+                }
               </div>
 
-              <div class="col-12 col-md-4 d-flex justify-content-md-end gap-2 flex-wrap">
+              <div class="col-12 col-md-4 d-flex justify-content-md-end align-items-center gap-2 flex-wrap">
                 ${
                   canCancel
                     ? `
+                  ${
+                    trainerId
+                      ? `
+                  <button
+                    type="button"
+                    class="btn btn-outline-primary btn-reschedule-pt-booking d-inline-flex align-items-center gap-1"
+                    data-booking-id="${b.id}"
+                    data-trainer-id="${trainerId}"
+                    data-trainer-name="${escapeHtml(trainer)}"
+                    data-current-slot-id="${currentSlotId ?? ""}"
+                    data-current-time="${escapeHtml(currentTimeLabel)}"
+                  >
+                    <i class="bi bi-calendar2-event"></i>
+                    <span>Đổi lịch</span>
+                  </button>
+                  `
+                      : ""
+                  }
                   <button 
                     type="button" 
                     class="btn btn-danger btn-cancel-booking btn-cancel-pt-booking" 
@@ -526,7 +625,9 @@ export async function loadMyPTBookings(): Promise<void> {
                     <span class="ms-1">Hủy lịch</span>
                   </button>
                 `
-                    : ""
+                    : isWithinCutoff
+                      ? `<span class="text-muted small fst-italic">Không thể đổi / hủy (&lt; 24 giờ)</span>`
+                      : ""
                 }
                 ${
                   isCompleted
@@ -660,6 +761,262 @@ async function handleCancelPTBooking(btn: HTMLButtonElement): Promise<void> {
 }
 
 /**
+ * Mở modal đổi lịch PT 1-1 và tải các khung giờ trống khác của HLV
+ */
+async function handleOpenRescheduleModal(
+  btn: HTMLButtonElement,
+): Promise<void> {
+  const bookingIdRaw = btn.getAttribute("data-booking-id");
+  const trainerIdRaw = btn.getAttribute("data-trainer-id");
+  const trainerName = btn.getAttribute("data-trainer-name") || "Huấn luyện viên";
+  const currentSlotIdRaw = btn.getAttribute("data-current-slot-id");
+  const currentTime = btn.getAttribute("data-current-time") || "—";
+
+  const bookingId = bookingIdRaw ? Number(bookingIdRaw) : NaN;
+  const trainerId = trainerIdRaw ? Number(trainerIdRaw) : NaN;
+  const currentSlotId =
+    currentSlotIdRaw && !Number.isNaN(Number(currentSlotIdRaw))
+      ? Number(currentSlotIdRaw)
+      : null;
+
+  if (Number.isNaN(bookingId) || Number.isNaN(trainerId)) {
+    showToast("Không tìm thấy thông tin lịch hẹn để đổi lịch.", false);
+    return;
+  }
+
+  const req = ++rescheduleFetchVersion;
+  currentRescheduleBookingId = bookingId;
+  selectedRescheduleSlotId = null;
+
+  const infoEl = document.getElementById("reschedule-current-info");
+  const errorEl = document.getElementById("reschedule-error-alert");
+  const slotsContainer = document.getElementById("reschedule-slots-container");
+  const confirmBtn = document.querySelector<HTMLButtonElement>(
+    "#confirmReschedulePTBtn",
+  );
+
+  if (infoEl) {
+    infoEl.innerHTML = `
+      <div class="small text-muted mb-1">Lịch hẹn hiện tại</div>
+      <div class="fw-bold text-secondary-theme">HLV ${escapeHtml(trainerName)}</div>
+      <div class="small text-primary-theme fw-semibold mt-1">
+        <i class="bi bi-clock me-1"></i>${escapeHtml(currentTime)}
+      </div>
+    `;
+  }
+
+  if (errorEl) {
+    errorEl.textContent = "";
+    errorEl.classList.add("d-none");
+  }
+
+  if (confirmBtn) {
+    confirmBtn.disabled = true;
+    confirmBtn.textContent = "Xác nhận đổi lịch";
+  }
+
+  if (slotsContainer) {
+    slotsContainer.innerHTML = `
+      <div class="text-center py-4">
+        <div class="spinner-border spinner-border-sm text-primary" role="status"></div>
+        <p class="text-neutral small mt-2 mb-0">Đang tải các khung giờ trống...</p>
+      </div>
+    `;
+  }
+
+  const modalEl = document.getElementById("reschedulePTModal");
+  if (modalEl) {
+    if (typeof bootstrap !== "undefined" && bootstrap.Modal) {
+      const modalInstance = bootstrap.Modal.getOrCreateInstance(modalEl);
+      modalInstance.show();
+    } else {
+      modalEl.classList.add("show");
+      modalEl.style.display = "block";
+    }
+  }
+
+  try {
+    const from = formatLocalDateTimeParam(new Date());
+    const slots = await bookingService.getTrainerTimeSlots(trainerId, {
+      status: "AVAILABLE",
+      from,
+      size: 50,
+    });
+
+    // Tránh ghi đè nếu người dùng đã đóng modal hoặc mở một lịch khác
+    if (
+      req !== rescheduleFetchVersion ||
+      currentRescheduleBookingId !== bookingId ||
+      !slotsContainer
+    ) {
+      return;
+    }
+
+    const nowMs = Date.now();
+    const availableSlots = slots
+      .filter((slot) => {
+        if (slot.status !== "AVAILABLE") return false;
+        if (currentSlotId !== null && slot.id === currentSlotId) return false;
+        const startMs = parseTimestamp(slot.startTime);
+        return startMs !== null && startMs > nowMs;
+      })
+      .sort(
+        (a, b) =>
+          (parseTimestamp(a.startTime) ?? 0) -
+          (parseTimestamp(b.startTime) ?? 0),
+      );
+
+    if (availableSlots.length === 0) {
+      slotsContainer.innerHTML = `
+        <div class="text-center py-4 px-3 border rounded-3 bg-surface-alt text-neutral">
+          <i class="bi bi-calendar-x fs-3 d-block mb-2 opacity-50"></i>
+          <p class="mb-0 small">Huấn luyện viên hiện chưa có khung giờ trống khác.</p>
+        </div>
+      `;
+      return;
+    }
+
+    slotsContainer.innerHTML = availableSlots
+      .map((slot) => {
+        const formatted = formatDateTime(slot.startTime, slot.endTime);
+        return `
+          <label class="reschedule-slot-option" data-slot-id="${slot.id}">
+            <div class="d-flex align-items-center gap-2">
+              <input
+                type="radio"
+                class="form-check-input mt-0 reschedule-slot-radio"
+                name="reschedule-slot"
+                value="${slot.id}"
+              />
+              <div>
+                <div class="fw-bold text-secondary-theme">${escapeHtml(formatted.time)}</div>
+                <div class="small text-neutral">${escapeHtml(formatted.date)}</div>
+              </div>
+            </div>
+            <span class="badge bg-success-subtle text-success border border-success-subtle">Còn trống</span>
+          </label>
+        `;
+      })
+      .join("");
+  } catch (error: unknown) {
+    console.error("Lỗi khi tải khung giờ trống của HLV:", error);
+    if (
+      req !== rescheduleFetchVersion ||
+      currentRescheduleBookingId !== bookingId ||
+      !slotsContainer
+    ) {
+      return;
+    }
+    const err = error as {
+      response?: { data?: { message?: string } };
+      message?: string;
+    };
+    const msg = translateErrorMessage(
+      err?.response?.data?.message ||
+        err?.message ||
+        "Không thể tải danh sách khung giờ trống lúc này.",
+    );
+    slotsContainer.innerHTML = `
+      <div class="alert alert-danger mb-0 small" role="alert">${escapeHtml(msg)}</div>
+    `;
+  }
+}
+
+/**
+ * Xác nhận đổi lịch PT 1-1 sang khung giờ mới
+ */
+async function handleConfirmReschedulePT(): Promise<void> {
+  if (isRescheduling) return;
+
+  if (!currentRescheduleBookingId || !selectedRescheduleSlotId) {
+    showToast("Vui lòng chọn một khung giờ mới trước khi xác nhận.", false);
+    return;
+  }
+
+  const bookingId = currentRescheduleBookingId;
+  const slotId = selectedRescheduleSlotId;
+
+  const confirmBtn = document.querySelector<HTMLButtonElement>(
+    "#confirmReschedulePTBtn",
+  );
+  const errorEl = document.getElementById("reschedule-error-alert");
+  const setSlotRadiosDisabled = (disabled: boolean) => {
+    document
+      .querySelectorAll<HTMLInputElement>(
+        '#reschedule-slots-container input[name="reschedule-slot"]',
+      )
+      .forEach((input) => {
+        input.disabled = disabled;
+      });
+  };
+
+  isRescheduling = true;
+  setSlotRadiosDisabled(true);
+
+  if (errorEl) {
+    errorEl.textContent = "";
+    errorEl.classList.add("d-none");
+  }
+
+  if (confirmBtn) {
+    confirmBtn.disabled = true;
+    confirmBtn.innerHTML = `
+      <span class="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span>
+      <span class="ms-1">Đang đổi lịch...</span>
+    `;
+  }
+
+  try {
+    await bookingService.reschedulePTBooking(bookingId, slotId);
+
+    if (currentRescheduleBookingId === bookingId) {
+      const modalEl = document.getElementById("reschedulePTModal");
+      if (modalEl) {
+        if (typeof bootstrap !== "undefined" && bootstrap.Modal) {
+          const modalInstance = bootstrap.Modal.getOrCreateInstance(modalEl);
+          modalInstance.hide();
+        } else {
+          modalEl.classList.remove("show");
+          modalEl.style.display = "none";
+        }
+      }
+
+      currentRescheduleBookingId = null;
+      selectedRescheduleSlotId = null;
+    }
+
+    showToast("Đổi lịch buổi tập PT thành công!", true);
+    await loadMyPTBookings();
+  } catch (error: unknown) {
+    console.error("Lỗi khi đổi lịch PT:", error);
+    const err = error as {
+      response?: { data?: { message?: string; code?: string } };
+      message?: string;
+    };
+    const rawMsg =
+      err?.response?.data?.message ||
+      err?.message ||
+      "Không thể đổi lịch lúc này. Vui lòng chọn khung giờ khác hoặc thử lại sau!";
+    const translatedMsg = translateErrorMessage(rawMsg);
+
+    if (currentRescheduleBookingId === bookingId && errorEl) {
+      errorEl.textContent = translatedMsg;
+      errorEl.classList.remove("d-none");
+    }
+    showToast(rawMsg, false);
+  } finally {
+    isRescheduling = false;
+    if (currentRescheduleBookingId === bookingId) {
+      setSlotRadiosDisabled(false);
+      if (confirmBtn) {
+        confirmBtn.textContent = "Xác nhận đổi lịch";
+        confirmBtn.disabled = !selectedRescheduleSlotId;
+      }
+    }
+  }
+}
+
+/**
  * Gắn sự kiện trên trang
  */
 function attachEvents(): void {
@@ -704,12 +1061,21 @@ function attachEvents(): void {
     });
   }
 
-  // Bắt sự kiện click Hủy lịch / Đánh giá PT (Event delegation)
+  // Bắt sự kiện click Đổi lịch / Hủy lịch / Đánh giá PT (Event delegation)
   const ptContainer = document.querySelector<HTMLDivElement>(
     "#member-pt-bookings-container",
   );
   if (ptContainer) {
     ptContainer.addEventListener("click", (event: MouseEvent) => {
+      const rescheduleTarget = (
+        event.target as HTMLElement
+      ).closest<HTMLButtonElement>(".btn-reschedule-pt-booking");
+      if (rescheduleTarget && !rescheduleTarget.disabled) {
+        event.preventDefault();
+        void handleOpenRescheduleModal(rescheduleTarget);
+        return;
+      }
+
       const cancelTarget = (
         event.target as HTMLElement
       ).closest<HTMLButtonElement>(".btn-cancel-pt-booking");
@@ -726,6 +1092,67 @@ function attachEvents(): void {
         event.preventDefault();
         handleOpenReviewModal(reviewTarget);
       }
+    });
+  }
+
+  // Chọn khung giờ mới trong Modal Đổi lịch PT
+  const rescheduleSlotsContainer = document.getElementById(
+    "reschedule-slots-container",
+  );
+  if (rescheduleSlotsContainer) {
+    rescheduleSlotsContainer.addEventListener("change", (event: Event) => {
+      if (isRescheduling) return;
+      const radio = (event.target as HTMLElement).closest<HTMLInputElement>(
+        ".reschedule-slot-radio",
+      );
+      if (!radio || !radio.checked) return;
+
+      const slotId = Number(radio.value);
+      if (Number.isNaN(slotId)) return;
+
+      selectedRescheduleSlotId = slotId;
+
+      rescheduleSlotsContainer
+        .querySelectorAll(".reschedule-slot-option")
+        .forEach((opt) => {
+          const isMatch =
+            (opt as HTMLElement).dataset.slotId === String(slotId);
+          opt.classList.toggle("selected", isMatch);
+        });
+
+      const confirmBtn = document.querySelector<HTMLButtonElement>(
+        "#confirmReschedulePTBtn",
+      );
+      if (confirmBtn) {
+        confirmBtn.disabled = false;
+      }
+
+      const errorEl = document.getElementById("reschedule-error-alert");
+      if (errorEl) {
+        errorEl.textContent = "";
+        errorEl.classList.add("d-none");
+      }
+    });
+  }
+
+  // Nút xác nhận đổi lịch PT trong Modal
+  const confirmRescheduleBtn = document.querySelector<HTMLButtonElement>(
+    "#confirmReschedulePTBtn",
+  );
+  if (confirmRescheduleBtn) {
+    confirmRescheduleBtn.addEventListener("click", (event: MouseEvent) => {
+      event.preventDefault();
+      void handleConfirmReschedulePT();
+    });
+  }
+
+  // Reset state đổi lịch khi đóng Modal
+  const rescheduleModalEl = document.getElementById("reschedulePTModal");
+  if (rescheduleModalEl) {
+    rescheduleModalEl.addEventListener("hidden.bs.modal", () => {
+      rescheduleFetchVersion++;
+      currentRescheduleBookingId = null;
+      selectedRescheduleSlotId = null;
     });
   }
 
@@ -755,6 +1182,10 @@ export function render(): string {
  * Khởi tạo dữ liệu khi view mount vào DOM
  */
 export async function init(): Promise<void> {
+  currentRescheduleBookingId = null;
+  selectedRescheduleSlotId = null;
+  isRescheduling = false;
+  rescheduleFetchVersion++;
   initNavbar();
   attachEvents();
   await Promise.all([loadMyClassBookings(), loadMyPTBookings()]);

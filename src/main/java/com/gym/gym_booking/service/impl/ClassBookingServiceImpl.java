@@ -11,14 +11,15 @@ import com.gym.gym_booking.enums.*;
 import com.gym.gym_booking.repository.ClassBookingRepository;
 import com.gym.gym_booking.repository.GymClassRepository;
 import com.gym.gym_booking.repository.MemberPackageRepository;
+import com.gym.gym_booking.repository.PTBookingRepository;
 import com.gym.gym_booking.repository.UserRepository;
 import com.gym.gym_booking.service.ClassBookingService;
-import jakarta.transaction.Transactional;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
 import java.time.Duration;
@@ -26,13 +27,22 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
+import java.util.List;
 
 @Service
 public class ClassBookingServiceImpl implements ClassBookingService {
 
+    private static final List<GymClassStatus> ACTIVE_CLASS_STATUSES =
+            List.of(GymClassStatus.SCHEDULED, GymClassStatus.FULL);
+    private static final List<ClassBookingStatus> OCCUPIED_CLASS_BOOKING_STATUSES =
+            List.of(ClassBookingStatus.CONFIRMED, ClassBookingStatus.COMPLETED);
+    private static final List<PTBookingStatus> OCCUPIED_PT_BOOKING_STATUSES =
+            List.of(PTBookingStatus.PENDING, PTBookingStatus.CONFIRMED, PTBookingStatus.COMPLETED);
+
     private final ClassBookingRepository classBookingRepository;
     private final GymClassRepository gymClassRepository;
     private final MemberPackageRepository memberPackageRepository;
+    private final PTBookingRepository ptBookingRepository;
     private final UserRepository userRepository;
     private final com.gym.gym_booking.service.NotificationService notificationService;
     private final Clock bookingClock;
@@ -41,6 +51,7 @@ public class ClassBookingServiceImpl implements ClassBookingService {
             ClassBookingRepository classBookingRepository,
             GymClassRepository gymClassRepository,
             MemberPackageRepository memberPackageRepository,
+            PTBookingRepository ptBookingRepository,
             UserRepository userRepository,
             com.gym.gym_booking.service.NotificationService notificationService,
             Clock bookingClock
@@ -48,6 +59,7 @@ public class ClassBookingServiceImpl implements ClassBookingService {
         this.classBookingRepository = classBookingRepository;
         this.gymClassRepository = gymClassRepository;
         this.memberPackageRepository = memberPackageRepository;
+        this.ptBookingRepository = ptBookingRepository;
         this.userRepository = userRepository;
         this.notificationService = notificationService;
         this.bookingClock = bookingClock;
@@ -124,6 +136,10 @@ public class ClassBookingServiceImpl implements ClassBookingService {
             );
         }
 
+        // Level 2 lock: serialize member's concurrent bookings across classes and PT slots before Level 4 MemberPackage.
+        userRepository.findByIdForUpdate(member.getId())
+                .orElseThrow(() -> new RuntimeException("Current user not found"));
+
         /*
          * Không cho Member booking trùng.
          */
@@ -138,6 +154,31 @@ public class ClassBookingServiceImpl implements ClassBookingService {
         if (alreadyBooked) {
             throw new RuntimeException(
                     "Member has already booked this class"
+            );
+        }
+
+        if (classBookingRepository.existsOverlappingActiveBooking(
+                List.of(member.getId()),
+                OCCUPIED_CLASS_BOOKING_STATUSES,
+                ACTIVE_CLASS_STATUSES,
+                gymClass.getId(),
+                gymClass.getStartTime(),
+                gymClass.getEndTime()
+        )) {
+            throw new RuntimeException(
+                    "Member already has another class booking at this time"
+            );
+        }
+
+        if (ptBookingRepository.existsOverlappingActiveBooking(
+                List.of(member.getId()),
+                OCCUPIED_PT_BOOKING_STATUSES,
+                null,
+                gymClass.getStartTime(),
+                gymClass.getEndTime()
+        )) {
+            throw new RuntimeException(
+                    "Member already has a personal training booking at this time"
             );
         }
 
@@ -254,6 +295,7 @@ public class ClassBookingServiceImpl implements ClassBookingService {
     // =========================================================
 
     @Override
+    @Transactional(readOnly = true)
     public Page<ClassBookingResponseDTO> getMyBookings(
             ClassBookingStatus status,
             Pageable pageable
@@ -292,6 +334,7 @@ public class ClassBookingServiceImpl implements ClassBookingService {
     // =========================================================
 
     @Override
+    @Transactional(readOnly = true)
     public ClassBookingResponseDTO getMyBookingById(
             Long id
     ) {
@@ -307,7 +350,7 @@ public class ClassBookingServiceImpl implements ClassBookingService {
         validateMember(member);
 
         ClassBooking booking =
-                findBookingById(id);
+                findDetailedBookingById(id);
 
         /*
          * Member chỉ xem booking của chính mình.
@@ -329,6 +372,7 @@ public class ClassBookingServiceImpl implements ClassBookingService {
     // =========================================================
 
     @Override
+    @Transactional(readOnly = true)
     public Page<ClassBookingResponseDTO> getClassBookings(
             Long gymClassId,
             ClassBookingStatus status,
@@ -392,6 +436,7 @@ public class ClassBookingServiceImpl implements ClassBookingService {
     // =========================================================
 
     @Override
+    @Transactional(readOnly = true)
     public ClassBookingResponseDTO getBookingById(
             Long id
     ) {
@@ -407,7 +452,7 @@ public class ClassBookingServiceImpl implements ClassBookingService {
         validateManagementUser(currentUser);
 
         ClassBooking booking =
-                findBookingById(id);
+                findDetailedBookingById(id);
 
         /*
          * TRAINER chỉ được xem booking
@@ -916,6 +961,19 @@ public class ClassBookingServiceImpl implements ClassBookingService {
                 );
     }
 
+    private ClassBooking findDetailedBookingById(
+            Long id
+    ) {
+
+        return classBookingRepository
+                .findDetailedById(id)
+                .orElseThrow(() ->
+                        new RuntimeException(
+                                "Class booking not found"
+                        )
+                );
+    }
+
     private User getCurrentUser() {
 
         Authentication authentication =
@@ -946,29 +1004,43 @@ public class ClassBookingServiceImpl implements ClassBookingService {
     private ClassBookingResponseDTO mapToResponse(
             ClassBooking booking
     ) {
-
-        return ClassBookingResponseDTO.builder()
+        var builder = ClassBookingResponseDTO.builder()
                 .id(booking.getId())
                 .bookedAt(booking.getBookedAt())
                 .cancelledAt(booking.getCancelledAt())
-                .cancellationReason(
-                        booking.getCancellationReason()
-                )
-                .attendanceStatus(
-                        booking.getAttendanceStatus()
-                )
-                .status(
-                        booking.getStatus()
-                )
-                .memberId(
-                        booking.getMember().getId()
-                )
-                .memberPackageId(
-                        booking.getMemberPackage().getId()
-                )
-                .gymClassId(
-                        booking.getGymClass().getId()
-                )
-                .build();
+                .cancellationReason(booking.getCancellationReason())
+                .attendanceStatus(booking.getAttendanceStatus())
+                .status(booking.getStatus());
+
+        if (booking.getMember() != null) {
+            builder.memberId(booking.getMember().getId())
+                    .memberName(booking.getMember().getFullName());
+        }
+
+        if (booking.getMemberPackage() != null) {
+            builder.memberPackageId(booking.getMemberPackage().getId());
+        }
+
+        GymClass gymClass = booking.getGymClass();
+        if (gymClass != null) {
+            builder.gymClassId(gymClass.getId())
+                    .gymClassTitle(gymClass.getTitle())
+                    .startTime(gymClass.getStartTime())
+                    .endTime(gymClass.getEndTime());
+
+            if (gymClass.getClassType() != null) {
+                builder.classTypeName(gymClass.getClassType().getName());
+            }
+            if (gymClass.getTrainer() != null) {
+                builder.trainerId(gymClass.getTrainer().getId())
+                        .trainerName(gymClass.getTrainer().getFullName());
+            }
+            if (gymClass.getRoom() != null) {
+                builder.roomId(gymClass.getRoom().getId())
+                        .roomName(gymClass.getRoom().getName());
+            }
+        }
+
+        return builder.build();
     }
 }

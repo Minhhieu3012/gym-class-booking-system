@@ -136,6 +136,21 @@ public class PTBookingController {
         );
     }
 
+    @PatchMapping("/{id}/reschedule")
+    @PreAuthorize("hasRole('MEMBER')")
+    public ResponseEntity<PTBookingResponseDTO> rescheduleBooking(
+            @PathVariable Long id,
+            @Valid @RequestBody
+            PTBookingRescheduleRequestDTO request
+    ) {
+        return ResponseEntity.ok(
+                ptBookingService.rescheduleBooking(
+                        id,
+                        request
+                )
+        );
+    }
+
     // =========================
     // TRAINER
     // =========================

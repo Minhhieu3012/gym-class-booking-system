@@ -193,7 +193,8 @@
   color: #dc3545;
 }
 
-.attendance-not_yet {
+.attendance-not_yet,
+.attendance-not_marked {
   background: rgba(108, 117, 125, 0.12);
   color: #6c757d;
 }
@@ -218,7 +219,8 @@
 }
 
 .schedule-status-cancelled,
-.schedule-status-rejected {
+.schedule-status-rejected,
+.schedule-status-no-show {
   background: rgba(220, 53, 69, 0.12);
   color: #dc3545;
 }

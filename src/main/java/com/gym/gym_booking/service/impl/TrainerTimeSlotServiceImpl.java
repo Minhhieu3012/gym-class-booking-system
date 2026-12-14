@@ -5,9 +5,11 @@ import com.gym.gym_booking.dto.trainer_time_slot.TrainerTimeSlotResponseDTO;
 import com.gym.gym_booking.dto.trainer_time_slot.TrainerTimeSlotUpdateRequestDTO;
 import com.gym.gym_booking.entity.TrainerTimeSlot;
 import com.gym.gym_booking.entity.User;
+import com.gym.gym_booking.enums.GymClassStatus;
 import com.gym.gym_booking.enums.TimeSlotStatus;
 import com.gym.gym_booking.enums.UserRole;
 import com.gym.gym_booking.enums.UserStatus;
+import com.gym.gym_booking.repository.GymClassRepository;
 import com.gym.gym_booking.repository.TrainerTimeSlotRepository;
 import com.gym.gym_booking.repository.UserRepository;
 import com.gym.gym_booking.service.TrainerTimeSlotService;
@@ -21,20 +23,27 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;
+import java.util.List;
 
 @Service
 public class TrainerTimeSlotServiceImpl
         implements TrainerTimeSlotService {
 
+    private static final List<GymClassStatus> ACTIVE_CLASS_STATUSES =
+            List.of(GymClassStatus.SCHEDULED, GymClassStatus.FULL);
+
     private final TrainerTimeSlotRepository trainerTimeSlotRepository;
     private final UserRepository userRepository;
+    private final GymClassRepository gymClassRepository;
 
     public TrainerTimeSlotServiceImpl(
             TrainerTimeSlotRepository trainerTimeSlotRepository,
-            UserRepository userRepository
+            UserRepository userRepository,
+            GymClassRepository gymClassRepository
     ) {
         this.trainerTimeSlotRepository = trainerTimeSlotRepository;
         this.userRepository = userRepository;
+        this.gymClassRepository = gymClassRepository;
     }
 
     @Override
@@ -153,6 +162,17 @@ public class TrainerTimeSlotServiceImpl
             );
         }
 
+        if (gymClassRepository.existsTrainerTimeOverlap(
+                trainer.getId(),
+                request.getStartTime(),
+                request.getEndTime(),
+                ACTIVE_CLASS_STATUSES
+        )) {
+            throw new RuntimeException(
+                    "Time slot overlaps with trainer's scheduled class"
+            );
+        }
+
         TrainerTimeSlot slot =
                 new TrainerTimeSlot();
 
@@ -237,6 +257,17 @@ public class TrainerTimeSlotServiceImpl
         if (overlap) {
             throw new RuntimeException(
                     "Time slot overlaps with another slot"
+            );
+        }
+
+        if (gymClassRepository.existsTrainerTimeOverlap(
+                trainer.getId(),
+                startTime,
+                endTime,
+                ACTIVE_CLASS_STATUSES
+        )) {
+            throw new RuntimeException(
+                    "Time slot overlaps with trainer's scheduled class"
             );
         }
 
@@ -417,6 +448,17 @@ public class TrainerTimeSlotServiceImpl
         if (overlap) {
             throw new RuntimeException(
                     "Time slot overlaps with another active slot"
+            );
+        }
+
+        if (gymClassRepository.existsTrainerTimeOverlap(
+                trainer.getId(),
+                slot.getStartTime(),
+                slot.getEndTime(),
+                ACTIVE_CLASS_STATUSES
+        )) {
+            throw new RuntimeException(
+                    "Time slot overlaps with trainer's scheduled class"
             );
         }
 

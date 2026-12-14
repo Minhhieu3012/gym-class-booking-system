@@ -8,20 +8,26 @@ import com.gym.gym_booking.entity.ClassType;
 import com.gym.gym_booking.entity.ClassBooking;
 import com.gym.gym_booking.entity.GymClass;
 import com.gym.gym_booking.entity.MemberPackage;
+import com.gym.gym_booking.entity.PTBooking;
 import com.gym.gym_booking.entity.Room;
+import com.gym.gym_booking.entity.TrainerTimeSlot;
 import com.gym.gym_booking.entity.User;
 import com.gym.gym_booking.enums.AttendanceStatus;
 import com.gym.gym_booking.enums.ClassBookingStatus;
 import com.gym.gym_booking.enums.GymClassStatus;
 import com.gym.gym_booking.enums.NotificationType;
+import com.gym.gym_booking.enums.PTBookingStatus;
 import com.gym.gym_booking.enums.RoomStatus;
+import com.gym.gym_booking.enums.TimeSlotStatus;
 import com.gym.gym_booking.enums.UserRole;
 import com.gym.gym_booking.enums.UserStatus;
 import com.gym.gym_booking.repository.ClassBookingRepository;
 import com.gym.gym_booking.repository.ClassTypeRepository;
 import com.gym.gym_booking.repository.MemberPackageRepository;
 import com.gym.gym_booking.repository.GymClassRepository;
+import com.gym.gym_booking.repository.PTBookingRepository;
 import com.gym.gym_booking.repository.RoomRepository;
+import com.gym.gym_booking.repository.TrainerTimeSlotRepository;
 import com.gym.gym_booking.repository.UserRepository;
 import com.gym.gym_booking.service.GymClassService;
 import com.gym.gym_booking.service.NotificationService;
@@ -35,9 +41,27 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.TreeSet;
 
 @Service
 public class GymClassServiceImpl implements GymClassService {
+
+    private static final List<GymClassStatus> ACTIVE_CLASS_STATUSES =
+            List.of(GymClassStatus.SCHEDULED, GymClassStatus.FULL);
+    private static final List<TimeSlotStatus> ACTIVE_SLOT_STATUSES =
+            List.of(TimeSlotStatus.AVAILABLE, TimeSlotStatus.BOOKED);
+    private static final List<PTBookingStatus> ACTIVE_PT_BOOKING_STATUSES =
+            List.of(PTBookingStatus.PENDING, PTBookingStatus.CONFIRMED);
+    private static final List<ClassBookingStatus> OCCUPIED_CLASS_BOOKING_STATUSES =
+            List.of(ClassBookingStatus.CONFIRMED, ClassBookingStatus.COMPLETED);
+    private static final List<PTBookingStatus> OCCUPIED_PT_BOOKING_STATUSES =
+            List.of(PTBookingStatus.PENDING, PTBookingStatus.CONFIRMED, PTBookingStatus.COMPLETED);
 
     private final GymClassRepository gymClassRepository;
     private final ClassTypeRepository classTypeRepository;
@@ -45,6 +69,8 @@ public class GymClassServiceImpl implements GymClassService {
     private final RoomRepository roomRepository;
     private final ClassBookingRepository classBookingRepository;
     private final MemberPackageRepository memberPackageRepository;
+    private final TrainerTimeSlotRepository trainerTimeSlotRepository;
+    private final PTBookingRepository ptBookingRepository;
     private final NotificationService notificationService;
 
     public GymClassServiceImpl(
@@ -54,6 +80,8 @@ public class GymClassServiceImpl implements GymClassService {
             RoomRepository roomRepository,
             ClassBookingRepository classBookingRepository,
             MemberPackageRepository memberPackageRepository,
+            TrainerTimeSlotRepository trainerTimeSlotRepository,
+            PTBookingRepository ptBookingRepository,
             NotificationService notificationService
     ) {
         this.gymClassRepository = gymClassRepository;
@@ -62,6 +90,8 @@ public class GymClassServiceImpl implements GymClassService {
         this.roomRepository = roomRepository;
         this.classBookingRepository = classBookingRepository;
         this.memberPackageRepository = memberPackageRepository;
+        this.trainerTimeSlotRepository = trainerTimeSlotRepository;
+        this.ptBookingRepository = ptBookingRepository;
         this.notificationService = notificationService;
     }
 
@@ -357,13 +387,23 @@ public class GymClassServiceImpl implements GymClassService {
                                 trainer.getId(),
                                 request.getStartTime(),
                                 request.getEndTime(),
-                                GymClassStatus.CANCELLED
+                                ACTIVE_CLASS_STATUSES
                         );
 
         if (trainerOverlap) {
 
             throw new RuntimeException(
                     "Trainer already has another class at this time"
+            );
+        }
+
+        if (trainerTimeSlotRepository.existsOverlappingSlot(
+                trainer.getId(),
+                request.getStartTime(),
+                request.getEndTime()
+        )) {
+            throw new RuntimeException(
+                    "Trainer already has a personal training slot at this time"
             );
         }
 
@@ -375,7 +415,7 @@ public class GymClassServiceImpl implements GymClassService {
                                 room.getId(),
                                 request.getStartTime(),
                                 request.getEndTime(),
-                                GymClassStatus.CANCELLED
+                                ACTIVE_CLASS_STATUSES
                         );
 
         if (roomOverlap) {
@@ -642,7 +682,18 @@ public class GymClassServiceImpl implements GymClassService {
             );
         }
 
-        lockScheduleResources(trainer.getId(), room.getId());
+        boolean timeChanged =
+                !startTime.equals(gymClass.getStartTime())
+                        || !endTime.equals(gymClass.getEndTime());
+
+        List<Long> enrolledMemberIds = timeChanged
+                ? classBookingRepository.findDistinctMemberIdsByGymClassIdAndStatus(
+                        id,
+                        ClassBookingStatus.CONFIRMED
+                )
+                : List.of();
+
+        lockScheduleResources(trainer.getId(), enrolledMemberIds, room.getId());
 
         // Trainer overlap
         boolean trainerOverlap =
@@ -652,13 +703,23 @@ public class GymClassServiceImpl implements GymClassService {
                                 id,
                                 startTime,
                                 endTime,
-                                GymClassStatus.CANCELLED
+                                ACTIVE_CLASS_STATUSES
                         );
 
         if (trainerOverlap) {
 
             throw new RuntimeException(
                     "Trainer already has another class at this time"
+            );
+        }
+
+        if (trainerTimeSlotRepository.existsOverlappingSlot(
+                trainer.getId(),
+                startTime,
+                endTime
+        )) {
+            throw new RuntimeException(
+                    "Trainer already has a personal training slot at this time"
             );
         }
 
@@ -671,7 +732,7 @@ public class GymClassServiceImpl implements GymClassService {
                                 id,
                                 startTime,
                                 endTime,
-                                GymClassStatus.CANCELLED
+                                ACTIVE_CLASS_STATUSES
                         );
 
         if (roomOverlap) {
@@ -679,6 +740,29 @@ public class GymClassServiceImpl implements GymClassService {
             throw new RuntimeException(
                     "Room is already occupied at this time"
             );
+        }
+
+        if (timeChanged && !enrolledMemberIds.isEmpty()) {
+            boolean memberClassOverlap = classBookingRepository.existsOverlappingActiveBooking(
+                    enrolledMemberIds,
+                    OCCUPIED_CLASS_BOOKING_STATUSES,
+                    ACTIVE_CLASS_STATUSES,
+                    id,
+                    startTime,
+                    endTime
+            );
+            boolean memberPtOverlap = ptBookingRepository.existsOverlappingActiveBooking(
+                    enrolledMemberIds,
+                    OCCUPIED_PT_BOOKING_STATUSES,
+                    null,
+                    startTime,
+                    endTime
+            );
+            if (memberClassOverlap || memberPtOverlap) {
+                throw new RuntimeException(
+                        "Rescheduling conflicts with an enrolled member's existing booking"
+                );
+            }
         }
 
 
@@ -716,14 +800,15 @@ public class GymClassServiceImpl implements GymClassService {
     
     @Override
     @Transactional(readOnly = true)
-    public java.util.List<GymClassConflictDTO> getScheduleConflicts() {
-        var conflicts = new java.util.ArrayList<GymClassConflictDTO>();
-        for (Object[] pair : gymClassRepository.findScheduleConflicts(java.util.List.of(GymClassStatus.SCHEDULED, GymClassStatus.FULL))) {
+    public List<GymClassConflictDTO> getScheduleConflicts() {
+        var conflicts = new ArrayList<GymClassConflictDTO>();
+
+        // 1. Class vs Class (ROOM_OVERLAP and TRAINER_OVERLAP)
+        for (Object[] pair : gymClassRepository.findScheduleConflicts(ACTIVE_CLASS_STATUSES)) {
             GymClass first = (GymClass) pair[0];
             GymClass second = (GymClass) pair[1];
-            LocalDateTime start = first.getStartTime().isAfter(second.getStartTime()) ? first.getStartTime() : second.getStartTime();
-            LocalDateTime end = first.getEndTime().isBefore(second.getEndTime()) ? first.getEndTime() : second.getEndTime();
-            String period = start + " - " + end;
+            String period = overlapPeriod(first.getStartTime(), first.getEndTime(),
+                    second.getStartTime(), second.getEndTime());
             if (first.getRoom().getId().equals(second.getRoom().getId())) {
                 conflicts.add(new GymClassConflictDTO("ROOM_OVERLAP",
                         first.getRoom().getId(), first.getRoom().getName(), null, null, first.getId(), second.getId(), period));
@@ -733,13 +818,148 @@ public class GymClassServiceImpl implements GymClassService {
                         null, null, first.getTrainer().getId(), first.getTrainer().getFullName(), first.getId(), second.getId(), period));
             }
         }
+
+        // 2. Trainer cross-type: active GymClass vs active TrainerTimeSlot (TRAINER_PT_OVERLAP)
+        List<Object[]> trainerPtPairs = gymClassRepository.findTrainerPtScheduleConflicts(
+                ACTIVE_CLASS_STATUSES, ACTIVE_SLOT_STATUSES);
+        if (!trainerPtPairs.isEmpty()) {
+            Set<Long> slotIds = new TreeSet<>();
+            for (Object[] pair : trainerPtPairs) {
+                slotIds.add(((TrainerTimeSlot) pair[1]).getId());
+            }
+            Map<Long, Long> activePtBookingBySlotId = new HashMap<>();
+            for (PTBooking ptBooking : ptBookingRepository.findByTrainerTimeSlotIdInAndStatusIn(
+                    slotIds, ACTIVE_PT_BOOKING_STATUSES)) {
+                activePtBookingBySlotId.putIfAbsent(ptBooking.getTrainerTimeSlot().getId(), ptBooking.getId());
+            }
+            for (Object[] pair : trainerPtPairs) {
+                GymClass gymClass = (GymClass) pair[0];
+                TrainerTimeSlot slot = (TrainerTimeSlot) pair[1];
+                String period = overlapPeriod(gymClass.getStartTime(), gymClass.getEndTime(),
+                        slot.getStartTime(), slot.getEndTime());
+                conflicts.add(new GymClassConflictDTO(
+                        "TRAINER_PT_OVERLAP",
+                        null,
+                        null,
+                        gymClass.getTrainer().getId(),
+                        gymClass.getTrainer().getFullName(),
+                        gymClass.getId(),
+                        null,
+                        period,
+                        slot.getId(),
+                        activePtBookingBySlotId.get(slot.getId()),
+                        null,
+                        null,
+                        null
+                ));
+            }
+        }
+
+        // 3. Member cross-type: ClassBooking vs PTBooking (MEMBER_OVERLAP)
+        for (Object[] pair : classBookingRepository.findMemberClassPtScheduleConflicts(
+                ClassBookingStatus.CONFIRMED, ACTIVE_CLASS_STATUSES, ACTIVE_PT_BOOKING_STATUSES)) {
+            ClassBooking classBooking = (ClassBooking) pair[0];
+            PTBooking ptBooking = (PTBooking) pair[1];
+            String period = overlapPeriod(
+                    classBooking.getGymClass().getStartTime(), classBooking.getGymClass().getEndTime(),
+                    ptBooking.getTrainerTimeSlot().getStartTime(), ptBooking.getTrainerTimeSlot().getEndTime());
+            conflicts.add(new GymClassConflictDTO(
+                    "MEMBER_OVERLAP",
+                    null,
+                    null,
+                    null,
+                    null,
+                    classBooking.getGymClass().getId(),
+                    null,
+                    period,
+                    ptBooking.getTrainerTimeSlot().getId(),
+                    ptBooking.getId(),
+                    null,
+                    classBooking.getMember().getId(),
+                    classBooking.getMember().getFullName()
+            ));
+        }
+
+        // 4. Member same-type: ClassBooking vs ClassBooking (MEMBER_OVERLAP)
+        for (Object[] pair : classBookingRepository.findMemberClassScheduleConflicts(
+                ClassBookingStatus.CONFIRMED, ACTIVE_CLASS_STATUSES)) {
+            ClassBooking first = (ClassBooking) pair[0];
+            ClassBooking second = (ClassBooking) pair[1];
+            String period = overlapPeriod(
+                    first.getGymClass().getStartTime(), first.getGymClass().getEndTime(),
+                    second.getGymClass().getStartTime(), second.getGymClass().getEndTime());
+            conflicts.add(new GymClassConflictDTO(
+                    "MEMBER_OVERLAP",
+                    null,
+                    null,
+                    null,
+                    null,
+                    first.getGymClass().getId(),
+                    second.getGymClass().getId(),
+                    period,
+                    null,
+                    null,
+                    null,
+                    first.getMember().getId(),
+                    first.getMember().getFullName()
+            ));
+        }
+
+        // 5. Member same-type: PTBooking vs PTBooking (MEMBER_OVERLAP)
+        for (Object[] pair : ptBookingRepository.findMemberPtScheduleConflicts(ACTIVE_PT_BOOKING_STATUSES)) {
+            PTBooking first = (PTBooking) pair[0];
+            PTBooking second = (PTBooking) pair[1];
+            String period = overlapPeriod(
+                    first.getTrainerTimeSlot().getStartTime(), first.getTrainerTimeSlot().getEndTime(),
+                    second.getTrainerTimeSlot().getStartTime(), second.getTrainerTimeSlot().getEndTime());
+            conflicts.add(new GymClassConflictDTO(
+                    "MEMBER_OVERLAP",
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    period,
+                    first.getTrainerTimeSlot().getId(),
+                    first.getId(),
+                    second.getId(),
+                    first.getMember().getId(),
+                    first.getMember().getFullName()
+            ));
+        }
+
         return conflicts;
     }
 
+    private String overlapPeriod(
+            LocalDateTime firstStart,
+            LocalDateTime firstEnd,
+            LocalDateTime secondStart,
+            LocalDateTime secondEnd
+    ) {
+        LocalDateTime start = firstStart.isAfter(secondStart) ? firstStart : secondStart;
+        LocalDateTime end = firstEnd.isBefore(secondEnd) ? firstEnd : secondEnd;
+        return start + " - " + end;
+    }
+
     private void lockScheduleResources(Long trainerId, Long roomId) {
-        // Serialize overlapping schedule writes in the fixed order trainer, then room.
-        userRepository.findByIdForUpdate(trainerId)
-                .orElseThrow(() -> new RuntimeException("Trainer not found"));
+        lockScheduleResources(trainerId, List.of(), roomId);
+    }
+
+    private void lockScheduleResources(Long trainerId, Collection<Long> memberIds, Long roomId) {
+        // Lock users in ascending ID order (Level 2), then room (Level 3).
+        Set<Long> userIdsToLock = new TreeSet<>();
+        userIdsToLock.add(trainerId);
+        if (memberIds != null) {
+            userIdsToLock.addAll(memberIds);
+        }
+        for (Long userId : userIdsToLock) {
+            userRepository.findByIdForUpdate(userId)
+                    .orElseThrow(() -> new RuntimeException(
+                            userId.equals(trainerId) ? "Trainer not found" : "User not found"
+                    ));
+        }
         roomRepository.findByIdForUpdate(roomId)
                 .orElseThrow(() -> new RuntimeException("Room not found"));
     }
@@ -877,13 +1097,23 @@ public class GymClassServiceImpl implements GymClassService {
                                 gymClass.getId(),
                                 gymClass.getStartTime(),
                                 gymClass.getEndTime(),
-                                GymClassStatus.CANCELLED
+                                ACTIVE_CLASS_STATUSES
                         );
 
         if (trainerOverlap) {
 
             throw new RuntimeException(
                     "Trainer already has another class at this time"
+            );
+        }
+
+        if (trainerTimeSlotRepository.existsOverlappingSlot(
+                trainer.getId(),
+                gymClass.getStartTime(),
+                gymClass.getEndTime()
+        )) {
+            throw new RuntimeException(
+                    "Trainer already has a personal training slot at this time"
             );
         }
 
@@ -896,7 +1126,7 @@ public class GymClassServiceImpl implements GymClassService {
                                 gymClass.getId(),
                                 gymClass.getStartTime(),
                                 gymClass.getEndTime(),
-                                GymClassStatus.CANCELLED
+                                ACTIVE_CLASS_STATUSES
                         );
 
         if (roomOverlap) {

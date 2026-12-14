@@ -148,8 +148,8 @@ function renderScheduleItem(item: MemberScheduleItem): string {
 
   const attendanceBadge = item.attendanceStatus
     ? `
-      <span class="schedule-attendance-badge attendance-${item.attendanceStatus.toLowerCase()}">
-        ${formatAttendance(item.attendanceStatus)}
+      <span class="schedule-attendance-badge attendance-${escapeHtml(item.attendanceStatus.toLowerCase())}">
+        ${escapeHtml(formatAttendance(item.attendanceStatus))}
       </span>
     `
     : "";
@@ -172,7 +172,7 @@ function renderScheduleItem(item: MemberScheduleItem): string {
           </div>
 
           <span class="schedule-status ${statusClass}">
-            ${formatStatus(item.status)}
+            ${escapeHtml(formatStatus(item.status))}
           </span>
         </div>
 
@@ -330,6 +330,7 @@ function formatAttendance(status: string): string {
       return "Vắng mặt";
     case "LATE":
       return "Đến muộn";
+    case "NOT_MARKED":
     case "NOT_YET":
       return "Chưa điểm danh";
     default:

@@ -55,6 +55,19 @@ export class ChatService {
   }
 
   /**
+   * Gửi tin nhắn qua REST API (dùng khi WebSocket STOMP chưa kết nối).
+   */
+  public async sendMessageRest(
+    payload: SendMessagePayload,
+  ): Promise<ChatMessageDTO> {
+    const { data } = await axiosInstance.post<ChatMessageDTO>(
+      "/chat/messages",
+      payload,
+    );
+    return data;
+  }
+
+  /**
    * Đánh dấu một tin nhắn đã được đọc.
    *
    * @param messageId - ID của tin nhắn

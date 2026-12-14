@@ -11,6 +11,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import java.time.LocalDateTime;
+import java.util.Collection;
 import java.util.Optional;
 
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
@@ -24,27 +25,41 @@ public interface GymClassRepository
     Optional<GymClass> findByIdForUpdate(@Param("id") Long id);
 
     @Query("""
-        SELECT first, second FROM GymClass first JOIN GymClass second ON first.id < second.id
+        SELECT first, second FROM GymClass first
+        JOIN FETCH first.room
+        JOIN FETCH first.trainer
+        JOIN GymClass second ON first.id < second.id
+        JOIN FETCH second.room
+        JOIN FETCH second.trainer
         WHERE first.status IN :statuses AND second.status IN :statuses
           AND first.startTime < second.endTime AND second.startTime < first.endTime
           AND (first.room.id = second.room.id OR first.trainer.id = second.trainer.id)
         ORDER BY first.id, second.id
         """)
-    java.util.List<Object[]> findScheduleConflicts(@Param("statuses") java.util.Collection<GymClassStatus> statuses);
+    java.util.List<Object[]> findScheduleConflicts(@Param("statuses") Collection<GymClassStatus> statuses);
+
+    @Query("""
+        SELECT gymClass, slot FROM GymClass gymClass
+        JOIN FETCH gymClass.trainer
+        JOIN TrainerTimeSlot slot ON gymClass.trainer.id = slot.trainer.id
+        WHERE gymClass.status IN :classStatuses AND slot.status IN :slotStatuses
+          AND gymClass.startTime < slot.endTime AND slot.startTime < gymClass.endTime
+        ORDER BY gymClass.id, slot.id
+        """)
+    java.util.List<Object[]> findTrainerPtScheduleConflicts(
+            @Param("classStatuses") Collection<GymClassStatus> classStatuses,
+            @Param("slotStatuses") Collection<com.gym.gym_booking.enums.TimeSlotStatus> slotStatuses
+    );
 
     /*
      * CHECK TRAINER OVERLAP
-     * Hai khoảng thời gian bị overlap khi:
-             existing.start < new.end
-             AND
-             existing.end > new.start
-     * CANCELLED không được tính là trùng lịch.
+     * Only active classes (SCHEDULED, FULL) occupy the schedule.
      */
     @Query("""
         SELECT COUNT(g) > 0
         FROM GymClass g
         WHERE g.trainer.id = :trainerId
-          AND g.status <> :cancelledStatus
+          AND g.status IN :activeStatuses
           AND g.startTime < :endTime
           AND g.endTime > :startTime
     """)
@@ -52,7 +67,7 @@ public interface GymClassRepository
             @Param("trainerId") Long trainerId,
             @Param("startTime") LocalDateTime startTime,
             @Param("endTime") LocalDateTime endTime,
-            @Param("cancelledStatus") GymClassStatus cancelledStatus
+            @Param("activeStatuses") Collection<GymClassStatus> activeStatuses
     );
 
 
@@ -63,7 +78,7 @@ public interface GymClassRepository
         SELECT COUNT(g) > 0
         FROM GymClass g
         WHERE g.room.id = :roomId
-          AND g.status <> :cancelledStatus
+          AND g.status IN :activeStatuses
           AND g.startTime < :endTime
           AND g.endTime > :startTime
     """)
@@ -71,7 +86,7 @@ public interface GymClassRepository
             @Param("roomId") Long roomId,
             @Param("startTime") LocalDateTime startTime,
             @Param("endTime") LocalDateTime endTime,
-            @Param("cancelledStatus") GymClassStatus cancelledStatus
+            @Param("activeStatuses") Collection<GymClassStatus> activeStatuses
     );
 
 
@@ -85,7 +100,7 @@ public interface GymClassRepository
         FROM GymClass g
         WHERE g.trainer.id = :trainerId
           AND g.id <> :classId
-          AND g.status <> :cancelledStatus
+          AND g.status IN :activeStatuses
           AND g.startTime < :endTime
           AND g.endTime > :startTime
     """)
@@ -94,7 +109,7 @@ public interface GymClassRepository
             @Param("classId") Long classId,
             @Param("startTime") LocalDateTime startTime,
             @Param("endTime") LocalDateTime endTime,
-            @Param("cancelledStatus") GymClassStatus cancelledStatus
+            @Param("activeStatuses") Collection<GymClassStatus> activeStatuses
     );
 
 
@@ -107,7 +122,7 @@ public interface GymClassRepository
         FROM GymClass g
         WHERE g.room.id = :roomId
           AND g.id <> :classId
-          AND g.status <> :cancelledStatus
+          AND g.status IN :activeStatuses
           AND g.startTime < :endTime
           AND g.endTime > :startTime
     """)
@@ -116,7 +131,7 @@ public interface GymClassRepository
             @Param("classId") Long classId,
             @Param("startTime") LocalDateTime startTime,
             @Param("endTime") LocalDateTime endTime,
-            @Param("cancelledStatus") GymClassStatus cancelledStatus
+            @Param("activeStatuses") Collection<GymClassStatus> activeStatuses
     );
     Page<GymClass> findByStatusInAndStartTimeAfterOrderByStartTimeAsc(
             java.util.Collection<GymClassStatus> statuses,

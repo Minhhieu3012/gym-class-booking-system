@@ -214,6 +214,9 @@ export function translateErrorMessage(message: unknown): string {
   ) {
     return "Tên đăng nhập đã được sử dụng.";
   }
+  if (lower.includes("reschedule") && lower.includes("24")) {
+    return "Chỉ được phép đổi lịch PT trước giờ hẹn ít nhất 24 tiếng.";
+  }
   if (
     lower.includes("less than 24 hours") ||
     lower.includes("cancel booking less than")
@@ -270,15 +273,14 @@ export function showToast(
     <div class="gym-toast-icon-box">
       ${getToastIcon(type)}
     </div>
-    <div class="gym-toast-body text-break">
-      ${translatedMessage}
-    </div>
+    <div class="gym-toast-body text-break"></div>
     <button type="button" class="gym-toast-close" aria-label="Đóng thông báo">
       <svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
         <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
       </svg>
     </button>
   `;
+  toast.querySelector(".gym-toast-body")!.textContent = translatedMessage;
 
   container.appendChild(toast);
 

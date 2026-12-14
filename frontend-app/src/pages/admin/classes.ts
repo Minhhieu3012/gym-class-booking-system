@@ -11,7 +11,74 @@ const statuses: Record<GymClass["status"], string> = {
 };
 
 type Choice = { id: number; name?: string; fullName?: string };
-type Conflict = { type: string; roomName?: string; trainerName?: string; firstClassId: number; secondClassId: number; conflictTime: string };
+type Conflict = {
+  type: string;
+  roomId?: number | null;
+  roomName?: string | null;
+  trainerId?: number | null;
+  trainerName?: string | null;
+  firstClassId?: number | null;
+  secondClassId?: number | null;
+  conflictTime?: string | null;
+  trainerTimeSlotId?: number | null;
+  ptBookingId?: number | null;
+  secondPtBookingId?: number | null;
+  memberId?: number | null;
+  memberName?: string | null;
+};
+
+function formatConflict(item: Conflict): string {
+  const timeSuffix = item.conflictTime ? ` (${item.conflictTime})` : "";
+  switch (item.type) {
+    case "ROOM_OVERLAP": {
+      const roomLabel =
+        item.roomName || (item.roomId != null ? `#${item.roomId}` : "không xác định");
+      return `Trùng phòng ${roomLabel}: lớp #${item.firstClassId ?? "?"} và #${item.secondClassId ?? "?"}${timeSuffix}`;
+    }
+    case "TRAINER_OVERLAP": {
+      const trainerLabel =
+        item.trainerName || (item.trainerId != null ? `#${item.trainerId}` : "không xác định");
+      return `Trùng huấn luyện viên ${trainerLabel}: lớp #${item.firstClassId ?? "?"} và #${item.secondClassId ?? "?"}${timeSuffix}`;
+    }
+    case "TRAINER_PT_OVERLAP": {
+      const trainerLabel =
+        item.trainerName || (item.trainerId != null ? `#${item.trainerId}` : "không xác định");
+      const ptBookingPart =
+        item.ptBookingId != null ? ` (PT booking #${item.ptBookingId})` : "";
+      return `Trùng lịch HLV ${trainerLabel}: lớp #${item.firstClassId ?? "?"} và khung PT #${item.trainerTimeSlotId ?? "?"}${ptBookingPart}${timeSuffix}`;
+    }
+    case "MEMBER_OVERLAP": {
+      const memberLabel =
+        item.memberName || (item.memberId != null ? `#${item.memberId}` : "không xác định");
+      let pairText = "";
+      if (item.firstClassId != null && item.ptBookingId != null) {
+        pairText = `lớp #${item.firstClassId} và PT #${item.ptBookingId}`;
+      } else if (item.firstClassId != null && item.secondClassId != null) {
+        pairText = `lớp #${item.firstClassId} và lớp #${item.secondClassId}`;
+      } else if (item.ptBookingId != null && item.secondPtBookingId != null) {
+        pairText = `PT #${item.ptBookingId} và PT #${item.secondPtBookingId}`;
+      } else {
+        const parts: string[] = [];
+        if (item.firstClassId != null) parts.push(`lớp #${item.firstClassId}`);
+        if (item.secondClassId != null) parts.push(`lớp #${item.secondClassId}`);
+        if (item.ptBookingId != null) parts.push(`PT #${item.ptBookingId}`);
+        if (item.secondPtBookingId != null) parts.push(`PT #${item.secondPtBookingId}`);
+        pairText = parts.join(" và ") || "lịch đặt bị trùng";
+      }
+      return `Trùng lịch hội viên ${memberLabel}: ${pairText}${timeSuffix}`;
+    }
+    default: {
+      const parts: string[] = [];
+      if (item.firstClassId != null) parts.push(`lớp #${item.firstClassId}`);
+      if (item.secondClassId != null) parts.push(`lớp #${item.secondClassId}`);
+      if (item.trainerTimeSlotId != null) parts.push(`khung PT #${item.trainerTimeSlotId}`);
+      if (item.ptBookingId != null) parts.push(`PT #${item.ptBookingId}`);
+      if (item.secondPtBookingId != null) parts.push(`PT #${item.secondPtBookingId}`);
+      const detail = parts.length ? `: ${parts.join(" và ")}` : "";
+      return `Trùng lịch (${item.type || "KHÁC"})${detail}${timeSuffix}`;
+    }
+  }
+}
 
 export function render(): string {
   const shell = layout.slice(0, layout.indexOf("<main"));
@@ -257,7 +324,7 @@ export async function init(): Promise<void> {
       const list = document.createElement("ul");
       for (const item of data.conflicts) {
         const li = document.createElement("li");
-        li.textContent = `${item.type === "ROOM_OVERLAP" ? "Trùng phòng " + item.roomName : "Trùng huấn luyện viên " + item.trainerName}: lớp #${item.firstClassId} và #${item.secondClassId} (${item.conflictTime})`;
+        li.textContent = formatConflict(item);
         list.append(li);
       }
       result.replaceChildren(list);

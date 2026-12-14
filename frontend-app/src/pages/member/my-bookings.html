@@ -337,4 +337,70 @@
       </div>
     </div>
   </div>
+
+  <!-- ── BOOTSTRAP MODAL ĐỔI LỊCH PT 1-1 (RESCHEDULE) ── -->
+  <div
+    class="modal fade"
+    id="reschedulePTModal"
+    tabindex="-1"
+    aria-labelledby="reschedulePTModalLabel"
+    aria-hidden="true"
+  >
+    <div class="modal-dialog modal-dialog-centered modal-fullscreen-sm-down">
+      <div class="modal-content bg-surface border-theme shadow-lg">
+        <div class="modal-header border-theme">
+          <h5
+            class="modal-title fw-bold text-secondary-theme d-flex align-items-center gap-2"
+            id="reschedulePTModalLabel"
+          >
+            <i class="bi bi-calendar2-event text-primary"></i>
+            <span>Đổi Lịch Buổi Tập PT</span>
+          </h5>
+          <button
+            type="button"
+            class="btn-close"
+            data-bs-dismiss="modal"
+            aria-label="Close"
+          ></button>
+        </div>
+        <div class="modal-body">
+          <div
+            id="reschedule-current-info"
+            class="reschedule-current-box mb-3"
+          ></div>
+          <div
+            id="reschedule-error-alert"
+            class="alert alert-danger d-none py-2 px-3 small mb-3"
+            role="alert"
+          ></div>
+          <div class="mb-2">
+            <label class="form-label fw-semibold text-secondary-theme mb-2">
+              Chọn khung giờ mới còn trống:
+            </label>
+            <div
+              id="reschedule-slots-container"
+              class="reschedule-slots-list d-flex flex-column gap-2"
+            ></div>
+          </div>
+        </div>
+        <div class="modal-footer border-theme">
+          <button
+            type="button"
+            class="btn btn-secondary px-3"
+            data-bs-dismiss="modal"
+          >
+            Đóng
+          </button>
+          <button
+            type="button"
+            class="btn btn-primary fw-bold px-4"
+            id="confirmReschedulePTBtn"
+            disabled
+          >
+            Xác nhận đổi lịch
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
 </main>

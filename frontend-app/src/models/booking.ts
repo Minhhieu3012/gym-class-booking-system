@@ -92,6 +92,7 @@ export interface PTBooking {
   cancellationReason?: string | null;
   attendanceStatus: AttendanceStatus;
   status: PTBookingStatus;
+  message?: string;
 }
 export type PTBookingResponseDTO = PTBooking;
 

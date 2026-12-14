@@ -47,6 +47,7 @@ export function isPublicEndpoint(url: string): boolean {
     cleanUrl.startsWith("/admin") ||
     cleanUrl.startsWith("/member") ||
     cleanUrl.startsWith("/chat") ||
+    cleanUrl.includes("/time-slots") ||
     (cleanUrl.startsWith("/trainer/") && !cleanUrl.startsWith("/trainers"))
   ) {
     return false;
@@ -165,7 +166,7 @@ apiClient.interceptors.response.use(
     const status = error.response?.status;
     const url = error.config?.url ?? "";
 
-    if ((status === 401 || status === 403) && !isPublicEndpoint(url)) {
+    if (status === 401 && !isPublicEndpoint(url)) {
       clearAuthAndRedirect();
       return Promise.reject(error);
     }

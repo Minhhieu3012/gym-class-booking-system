@@ -1,5 +1,6 @@
 package com.gym.gym_booking.dto.pt_booking;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.gym.gym_booking.enums.AttendanceStatus;
 import com.gym.gym_booking.enums.PTBookingStatus;
 import lombok.AllArgsConstructor;
@@ -51,9 +52,15 @@ public class PTBookingResponseDTO {
 
     private Long trainerTimeSlotId;
 
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    private Long timeSlotId;
+
     private LocalDateTime startTime;
 
     private LocalDateTime endTime;
 
     private Long memberPackageId;
+
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    private String message;
 }

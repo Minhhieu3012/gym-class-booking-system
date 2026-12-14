@@ -150,6 +150,17 @@ export class BookingService {
     return data;
   }
 
+  async reschedulePTBooking(
+    id: number,
+    newTimeSlotId: number,
+  ): Promise<PTBooking> {
+    const { data } = await apiClient.patch<PTBooking>(
+      `/pt-bookings/${id}/reschedule`,
+      { newTimeSlotId },
+    );
+    return data;
+  }
+
   async getPTRequestsForTrainer(
     params?: PTBookingQueryParams,
   ): Promise<PageResponse<PTBooking>> {

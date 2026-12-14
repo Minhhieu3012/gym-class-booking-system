@@ -30,6 +30,7 @@ let conversations: ConversationItem[] = [];
 let currentFilter: "all" | "unread" | "recent" = "all";
 let searchQuery: string = "";
 let isSending: boolean = false;
+let selectVersion = 0;
 
 // Lưu trữ lịch sử tin nhắn theo userId đối tác
 const messageHistoryMap: Record<number, ChatMessageDTO[]> = {};
@@ -88,11 +89,23 @@ function formatTime(isoString: string | null): string {
   }
 }
 
-function escapeHtml(text: string | null): string {
-  if (!text) return "";
-  const div = document.createElement("div");
-  div.textContent = text;
-  return div.innerHTML;
+function escapeHtml(str: unknown): string {
+  return String(str ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#039;");
+}
+
+function isSafeImageUrl(url?: string | null): boolean {
+  if (!url) return false;
+  const trimmed = url.trim();
+  return (
+    /^https?:\/\//i.test(trimmed) ||
+    /^\/(?!\/)/.test(trimmed) ||
+    /^data:image\//i.test(trimmed)
+  );
 }
 
 function scrollToBottom(): void {
@@ -252,17 +265,17 @@ function renderMessage(msg: ChatMessageDTO): void {
     `;
   }
 
-  // Nội dung ảnh đính kèm nếu có
-  const imageHtml = msg.imageUrl
+  // Nội dung ảnh đính kèm nếu có (kiểm tra allowlist URL chống XSS)
+  const safeImageUrl =
+    msg.imageUrl && isSafeImageUrl(msg.imageUrl) ? msg.imageUrl.trim() : null;
+  const imageHtml = safeImageUrl
     ? `
       <div class="bubble-image-container mb-1">
         <img
-          src="${escapeHtml(msg.imageUrl)}"
+          src="${escapeHtml(safeImageUrl)}"
+          data-lightbox-src="${escapeHtml(safeImageUrl)}"
           alt="Ảnh đính kèm"
           class="chat-bubble-image rounded"
-          onclick="window.__openChatLightbox && window.__openChatLightbox('${escapeHtml(
-            msg.imageUrl,
-          )}')"
         />
       </div>
     `
@@ -295,54 +308,102 @@ function renderMessage(msg: ChatMessageDTO): void {
 }
 
 /**
- * Hiển thị chỉ báo đang soạn tin nhắn (Typing Indicator).
+ * Bật/tắt các điều khiển nhập liệu chat dựa trên việc đã chọn cuộc trò chuyện hay chưa.
  */
-function renderTypingIndicator(name: string): HTMLElement | null {
-  const messageArea = document.getElementById("message-area");
-  if (!messageArea) return null;
+function setChatInputEnabled(enabled: boolean): void {
+  const chatInput = document.getElementById(
+    "chat-input",
+  ) as HTMLInputElement | null;
+  const btnSend = document.getElementById(
+    "btn-send",
+  ) as HTMLButtonElement | null;
+  const btnAttach = document.getElementById(
+    "btn-attach",
+  ) as HTMLButtonElement | null;
+  const btnEmoji = document.getElementById(
+    "btn-emoji",
+  ) as HTMLButtonElement | null;
 
-  removeTypingIndicator();
+  if (chatInput) {
+    chatInput.disabled = !enabled;
+    chatInput.placeholder = enabled
+      ? "Nhập tin nhắn trao đổi tập luyện..."
+      : "Chọn cuộc trò chuyện để nhắn tin...";
+  }
+  if (btnSend) btnSend.disabled = !enabled;
+  if (btnAttach) btnAttach.disabled = !enabled;
+  if (btnEmoji) btnEmoji.disabled = !enabled;
 
-  const indicator = document.createElement("div");
-  indicator.id = "chat-typing-indicator";
-  indicator.className =
-    "chat-bubble-wrapper bubble-incoming d-flex align-items-center gap-2";
-  indicator.innerHTML = `
-    <img
-      src="${escapeHtml(activePartner?.avatarUrl || DEFAULT_AVATAR)}"
-      alt="Avatar"
-      class="rounded-circle avatar-mini"
-    />
-    <div class="typing-indicator-wrapper">
-      <div class="typing-dots">
-        <span class="typing-dot"></span>
-        <span class="typing-dot"></span>
-        <span class="typing-dot"></span>
-      </div>
-      <span class="small text-muted">${escapeHtml(name)} đang soạn tin...</span>
-    </div>
-  `;
-  messageArea.appendChild(indicator);
-  scrollToBottom();
-  return indicator;
+  document
+    .querySelectorAll<HTMLButtonElement>(".btn-chip")
+    .forEach((chip) => {
+      chip.disabled = !enabled;
+    });
+
+  if (!enabled) {
+    const emojiPopover = document.getElementById("emoji-picker-popover");
+    if (emojiPopover) emojiPopover.classList.add("d-none");
+  }
 }
 
 /**
- * Gỡ bỏ chỉ báo đang soạn tin nhắn.
+ * Đặt lại header khung chat & tắt ô nhập liệu khi chưa chọn cuộc trò chuyện.
  */
-function removeTypingIndicator(): void {
-  const existing = document.getElementById("chat-typing-indicator");
-  if (existing) {
-    existing.remove();
+function resetChatHeader(): void {
+  const avatarEl = document.getElementById(
+    "chat-header-avatar",
+  ) as HTMLImageElement | null;
+  const nameEl = document.getElementById("chat-header-name");
+  const badgeEl = document.getElementById("chat-header-badge");
+  const statusRowEl = document.getElementById("chat-header-status-row");
+  const statusEl = document.getElementById("chat-header-status");
+  const pulseEl = document.getElementById("chat-header-pulse");
+
+  if (avatarEl) avatarEl.src = DEFAULT_AVATAR;
+  if (nameEl) nameEl.textContent = "Chọn cuộc trò chuyện";
+  if (badgeEl) {
+    badgeEl.textContent = "";
+    badgeEl.classList.add("d-none");
+    badgeEl.classList.remove("d-sm-inline-block");
   }
+  if (statusEl) statusEl.textContent = "";
+  if (statusRowEl) statusRowEl.classList.add("d-none");
+  if (pulseEl) pulseEl.classList.add("d-none");
+
+  setChatInputEnabled(false);
+}
+
+/**
+ * Hiển thị trạng thái trống trong vùng tin nhắn khi chưa có hoặc chưa chọn hội thoại.
+ */
+function renderEmptyMessageArea(
+  title: string,
+  subtitle: string,
+): void {
+  const messageArea = document.getElementById("message-area");
+  if (!messageArea) return;
+  messageArea.innerHTML = `
+    <div class="chat-placeholder my-auto text-center text-muted py-5">
+      <i class="bi bi-chat-heart fs-1 text-secondary mb-2 d-block"></i>
+      <h3 class="h6 text-dark fw-bold">${escapeHtml(title)}</h3>
+      <p class="small text-muted mb-0">${escapeHtml(subtitle)}</p>
+    </div>
+  `;
 }
 
 /**
  * Chọn một cuộc trò chuyện, tải tin nhắn và cập nhật giao diện.
  */
 export async function selectConversation(userId: number): Promise<void> {
+  const req = ++selectVersion;
   activeReceiverId = userId;
   activePartner = conversations.find((c) => c.userId === userId) || null;
+
+  if (!activePartner) {
+    activeReceiverId = null;
+    resetChatHeader();
+    return;
+  }
 
   // Cập nhật class active trong danh sách
   document.querySelectorAll(".conversation-item").forEach((el) => {
@@ -364,18 +425,24 @@ export async function selectConversation(userId: number): Promise<void> {
     "chat-header-avatar",
   ) as HTMLImageElement | null;
   const nameEl = document.getElementById("chat-header-name");
+  const statusRowEl = document.getElementById("chat-header-status-row");
   const statusEl = document.getElementById("chat-header-status");
   const badgeEl = document.getElementById("chat-header-badge");
+  const pulseEl = document.getElementById("chat-header-pulse");
 
-  if (activePartner) {
-    if (avatarEl) avatarEl.src = activePartner.avatarUrl || DEFAULT_AVATAR;
-    if (nameEl) nameEl.textContent = activePartner.fullName;
-    if (statusEl) statusEl.textContent = "Đang hoạt động";
-    if (badgeEl) {
-      badgeEl.textContent =
-        activePartner.role === "TRAINER" ? "HLV Thể Hình" : "Học Viên VIP";
-    }
+  if (avatarEl) avatarEl.src = activePartner.avatarUrl || DEFAULT_AVATAR;
+  if (nameEl) nameEl.textContent = activePartner.fullName;
+  if (statusEl) statusEl.textContent = "Đang hoạt động";
+  if (statusRowEl) statusRowEl.classList.remove("d-none");
+  if (pulseEl) pulseEl.classList.remove("d-none");
+  if (badgeEl) {
+    badgeEl.textContent =
+      activePartner.role === "TRAINER" ? "HLV Thể Hình" : "Hội Viên";
+    badgeEl.classList.remove("d-none");
+    badgeEl.classList.add("d-sm-inline-block");
   }
+
+  setChatInputEnabled(true);
 
   // Render Date divider
   const messageArea = document.getElementById("message-area");
@@ -401,6 +468,8 @@ export async function selectConversation(userId: number): Promise<void> {
   } catch (err) {
     console.warn("Could not fetch messages for user:", userId, err);
   }
+
+  if (req !== selectVersion || activeReceiverId !== userId) return;
 
   const messages = messageHistoryMap[userId] || [];
 
@@ -430,22 +499,15 @@ export async function selectConversation(userId: number): Promise<void> {
   scrollToBottom();
 }
 
-// ==================== GỬI TIN NHẮN & PHẢN HỒI TỰ ĐỘNG ====================
+// ==================== GỬI TIN NHẮN ====================
 
 /**
  * Xử lý sự kiện gửi tin nhắn văn bản và hình ảnh.
  */
 async function handleSendMessage(customContent?: string): Promise<void> {
-  if (isSending) return;
+  if (isSending || !activeReceiverId) return;
 
-  // Nếu chưa chọn đối tác, tự động chọn người đầu tiên
-  if (!activeReceiverId && conversations.length > 0) {
-    await selectConversation(conversations[0].userId);
-  }
-
-  if (!activeReceiverId) {
-    return;
-  }
+  const targetReceiverId = activeReceiverId;
 
   const chatInput = document.getElementById(
     "chat-input",
@@ -466,16 +528,7 @@ async function handleSendMessage(customContent?: string): Promise<void> {
   ).trim();
   const file = fileInput?.files?.[0] || null;
 
-  const isPreviewVisible = !!(
-    previewContainer && !previewContainer.classList.contains("d-none")
-  );
-  const rawPreviewSrc = previewImg?.getAttribute("src") || "";
-  const hasValidAttachedImage =
-    isPreviewVisible &&
-    previewImg?.dataset.attached === "true" &&
-    rawPreviewSrc.startsWith("data:image/");
-
-  if (!content && !file && !hasValidAttachedImage) {
+  if (!content && !file) {
     return;
   }
 
@@ -489,63 +542,89 @@ async function handleSendMessage(customContent?: string): Promise<void> {
   let finalImageUrl: string | null = null;
 
   try {
-    // 1. Upload ảnh nếu có file thật được chọn
+    // 1. Upload ảnh nếu có file thật được chọn (hủy gửi nếu upload lỗi, không fallback base64)
     if (file) {
       try {
         const uploadRes = await UploadService.uploadFile(file);
+        if (!uploadRes?.imageUrl) {
+          throw new Error("Không nhận được đường dẫn ảnh từ máy chủ.");
+        }
         finalImageUrl = uploadRes.imageUrl;
       } catch (uploadErr) {
-        console.warn(
-          "Upload ảnh thất bại, fallback sang base64 data URL:",
-          uploadErr,
-        );
-        finalImageUrl = hasValidAttachedImage ? rawPreviewSrc : null;
+        console.error("Upload ảnh thất bại:", uploadErr);
+        const err = uploadErr as {
+          response?: { data?: { message?: string } };
+          message?: string;
+        };
+        const uploadMsg =
+          err?.response?.data?.message ||
+          "Tải ảnh lên thất bại. Vui lòng thử lại sau.";
+        showToast(uploadMsg, "error");
+        return;
       }
-    } else if (hasValidAttachedImage) {
-      finalImageUrl = rawPreviewSrc;
     }
 
-    // 2. Tạo tin nhắn DTO gửi đi (Optimistic UI Update)
-    const newMsg: ChatMessageDTO = {
+    const payload = {
+      receiverId: targetReceiverId,
+      content: content || null,
+      imageUrl: finalImageUrl,
+    };
+
+    // 2. Gửi tin nhắn qua STOMP WebSocket nếu đã kết nối, hoặc fallback sang REST API thực tế
+    let savedMsg: ChatMessageDTO | null = null;
+    if (chatService.isConnected()) {
+      chatService.sendMessage(payload);
+    } else {
+      savedMsg = await chatService.sendMessageRest(payload);
+    }
+
+    // 3. Tạo tin nhắn DTO hiển thị (từ kết quả REST hoặc optimistic khi gửi qua WebSocket)
+    const newMsg: ChatMessageDTO = savedMsg ?? {
       id: Date.now(),
       senderId: currentUserId || 1,
-      receiverId: activeReceiverId,
+      receiverId: targetReceiverId,
       content: content || null,
       imageUrl: finalImageUrl,
       sentAt: new Date().toISOString(),
       readAt: null,
     };
 
-    // Xóa placeholder nếu có
-    const placeholder = document.querySelector(".chat-placeholder");
-    if (placeholder) {
-      placeholder.remove();
+    // Lưu vào store và render ngay lên màn hình (tránh trùng nếu WS echo đã đẩy về trước)
+    if (!messageHistoryMap[targetReceiverId]) {
+      messageHistoryMap[targetReceiverId] = [];
+    }
+    const alreadyExists =
+      savedMsg !== null &&
+      messageHistoryMap[targetReceiverId].some((m) => m.id === savedMsg.id);
+    if (!alreadyExists) {
+      messageHistoryMap[targetReceiverId].push(newMsg);
+      if (activeReceiverId === targetReceiverId) {
+        const placeholder = document.querySelector(".chat-placeholder");
+        if (placeholder) {
+          placeholder.remove();
+        }
+        renderMessage(newMsg);
+        scrollToBottom();
+      }
     }
 
-    // Lưu vào store và render ngay lên màn hình
-    if (!messageHistoryMap[activeReceiverId]) {
-      messageHistoryMap[activeReceiverId] = [];
-    }
-    messageHistoryMap[activeReceiverId].push(newMsg);
-    renderMessage(newMsg);
-    scrollToBottom();
-
-    // 3. Cập nhật preview danh sách hội thoại bên trái
-    if (activePartner) {
-      activePartner.lastMessage =
+    // 4. Cập nhật preview danh sách hội thoại bên trái
+    const partner = conversations.find((c) => c.userId === targetReceiverId);
+    if (partner) {
+      partner.lastMessage =
         content || (finalImageUrl ? "[Hình ảnh]" : "");
-      activePartner.lastMessageAt = newMsg.sentAt;
+      partner.lastMessageAt = newMsg.sentAt;
 
       // Đưa đối tác này lên đầu danh sách
-      const idx = conversations.findIndex((c) => c.userId === activeReceiverId);
+      const idx = conversations.findIndex((c) => c.userId === targetReceiverId);
       if (idx > 0) {
         conversations.splice(idx, 1);
-        conversations.unshift(activePartner);
+        conversations.unshift(partner);
       }
       renderConversations(conversations);
     }
 
-    // 4. Reset input và preview ảnh hoàn toàn
+    // 5. Reset input và preview ảnh hoàn toàn
     if (chatInput) chatInput.value = "";
     if (fileInput) fileInput.value = "";
     if (previewContainer) previewContainer.classList.add("d-none");
@@ -554,112 +633,23 @@ async function handleSendMessage(customContent?: string): Promise<void> {
       delete previewImg.dataset.attached;
     }
 
-    // Thử gửi qua STOMP WebSocket nếu đã kết nối
-    if (chatService.isConnected()) {
-      chatService.sendMessage({
-        receiverId: activeReceiverId,
-        content: content || null,
-        imageUrl: finalImageUrl,
-      });
-    } else {
-      simulatePartnerReply(content, activeReceiverId);
-    }
-
     if (chatInput) chatInput.focus();
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error("Lỗi khi gửi tin nhắn:", error);
+    const err = error as {
+      response?: { data?: { message?: string } };
+      message?: string;
+    };
+    const msg =
+      err?.response?.data?.message ||
+      "Không thể gửi tin nhắn lúc này. Vui lòng kiểm tra kết nối và thử lại.";
+    showToast(msg, "error");
   } finally {
     isSending = false;
-    if (btnSend) {
+    if (btnSend && activeReceiverId) {
       btnSend.disabled = false;
     }
   }
-}
-
-/**
- * Mô phỏng phản hồi thông minh từ đối tác trò chuyện khi không có WebSocket server.
- */
-function simulatePartnerReply(userContent: string, partnerId: number): void {
-  const partner = conversations.find((c) => c.userId === partnerId);
-  const partnerName = partner?.fullName || "Huấn luyện viên";
-
-  // Hiển thị typing indicator sau 400ms
-  setTimeout(() => {
-    if (activeReceiverId === partnerId) {
-      renderTypingIndicator(partnerName);
-    }
-  }, 400);
-
-  // Gửi tin nhắn trả lời sau 1.3s - 1.8s
-  setTimeout(() => {
-    removeTypingIndicator();
-
-    const lower = userContent.toLowerCase();
-    let replyText =
-      "Tuyệt vời! Tôi đã ghi nhận phản hồi của bạn. Chúng ta sẽ áp dụng vào buổi tập sắp tới nhé! 💪";
-
-    if (
-      lower.includes("deadlift") ||
-      lower.includes("squat") ||
-      lower.includes("tập")
-    ) {
-      replyText =
-        "Form Deadlift & Squat rất quan trọng! Bạn nhớ gồng chặt cơ core, siết cơ mông và giữ thẳng trục cột sống nhé. Hôm nay mình sẽ chỉnh kỹ từng rep cho bạn! 🔥";
-    } else if (
-      lower.includes("dinh dưỡng") ||
-      lower.includes("ăn") ||
-      lower.includes("thực đơn")
-    ) {
-      replyText =
-        "Hôm nay sau buổi tập, bạn nên nạp ngay 1 muỗng Whey hoặc 150g ức gà + 1 củ khoai lang để cơ bắp phục hồi tối đa nhé 🥗";
-    } else if (
-      lower.includes("giờ") ||
-      lower.includes("lịch") ||
-      lower.includes("17:00") ||
-      lower.includes("hẹn")
-    ) {
-      replyText =
-        "Đã chốt lịch hẹn nhé! Tôi sẽ chuẩn bị sẵn phòng tập và dụng cụ đón bạn lúc giờ đã hẹn. Nhớ mang theo bình nước và khăn tập nhé! ⏱️";
-    } else if (
-      lower.includes("form") ||
-      lower.includes("ảnh") ||
-      lower.includes("xem")
-    ) {
-      replyText =
-        "Góc đặt chân và độ mở gối của bạn như thế là khá chuẩn rồi đấy! Chỉ cần hạ tạ chậm lại 2 giây nữa là hoàn hảo! 👏";
-    }
-
-    const replyMsg: ChatMessageDTO = {
-      id: Date.now() + 1,
-      senderId: partnerId,
-      receiverId: currentUserId || 1,
-      content: replyText,
-      imageUrl: null,
-      sentAt: new Date().toISOString(),
-      readAt: null,
-    };
-
-    if (!messageHistoryMap[partnerId]) {
-      messageHistoryMap[partnerId] = [];
-    }
-    messageHistoryMap[partnerId].push(replyMsg);
-
-    if (activeReceiverId === partnerId) {
-      renderMessage(replyMsg);
-      scrollToBottom();
-      playNotificationSound();
-    }
-
-    // Cập nhật danh sách hội thoại
-    if (partner) {
-      partner.lastMessage = replyText;
-      partner.lastMessageAt = replyMsg.sentAt;
-      if (activeReceiverId !== partnerId) {
-        partner.unreadCount = (partner.unreadCount || 0) + 1;
-      }
-      renderConversations(conversations);
-    }
-  }, 1400);
 }
 
 // ==================== REAL-TIME CALLBACKS ====================
@@ -681,7 +671,7 @@ function onMessageReceived(msg: ChatMessageDTO): void {
     const optimisticMsg = messageHistoryMap[partnerId].find(
       (m) =>
         m.senderId === currentUserId &&
-        m.content === msg.content &&
+        (m.content || "") === (msg.content || "") &&
         (m.imageUrl || null) === (msg.imageUrl || null) &&
         Math.abs(
           new Date(m.sentAt).getTime() - new Date(msg.sentAt).getTime(),
@@ -741,8 +731,8 @@ function onMessageReceived(msg: ChatMessageDTO): void {
   }
 }
 
-function onErrorReceived(_err: ChatErrorDTO): void {
-  // Lỗi từ WebSocket chat server
+function onErrorReceived(err: ChatErrorDTO): void {
+  showToast(err?.message || "Không thể gửi tin nhắn.", "error");
 }
 
 function onAckReceived(_ack: any): void {
@@ -755,6 +745,16 @@ function onAckReceived(_ack: any): void {
  * Thiết lập các sự kiện giao diện và khởi tạo dịch vụ Chat.
  */
 export async function init(): Promise<void> {
+  // Reset trạng thái SPA mỗi lần mount trang chat
+  selectVersion++;
+  activeReceiverId = null;
+  activePartner = null;
+  conversations = [];
+  currentFilter = "all";
+  searchQuery = "";
+  isSending = false;
+  resetChatHeader();
+
   currentUserId = resolveCurrentUserId();
   const isTrainer = isTrainerRoute();
   const user = getStoredUser();
@@ -813,44 +813,6 @@ export async function init(): Promise<void> {
         : "Gym Hub Realtime";
   }
 
-  // Cố gắng kết nối STOMP WebSocket
-  try {
-    chatService.setCallbacks(onMessageReceived, onErrorReceived, onAckReceived);
-    chatService.connect();
-  } catch (err) {
-    // WebSocket chưa sẵn sàng, kích hoạt fallback mode
-  }
-
-  // Tải danh sách hội thoại thực tế từ API Database
-  try {
-    const data = await chatService.getConversations();
-    conversations = Array.isArray(data) ? data : [];
-  } catch (error) {
-    console.warn("Could not fetch conversations:", error);
-    conversations = [];
-  }
-
-  // Render danh sách hội thoại
-  renderConversations(conversations);
-
-  if (conversations.length > 0) {
-    if (typeof window !== "undefined" && window.innerWidth >= 768) {
-      await selectConversation(conversations[0].userId);
-    }
-  } else {
-    // Nếu chưa có cuộc hội thoại nào, hiển thị empty state
-    const messageArea = document.getElementById("message-area");
-    if (messageArea) {
-      messageArea.innerHTML = `
-        <div class="chat-placeholder my-auto text-center text-muted py-5">
-          <i class="bi bi-chat-heart fs-1 text-secondary mb-2 d-block"></i>
-          <h3 class="h6 text-dark fw-bold">Chưa có cuộc trò chuyện nào</h3>
-          <p class="small text-muted mb-0">Hãy kết nối và nhắn tin cùng Huấn luyện viên hoặc Hội viên!</p>
-        </div>
-      `;
-    }
-  }
-
   // Thiết lập sự kiện Form gửi tin nhắn (dùng onsubmit duy nhất để tránh gửi lặp 2 lần)
   const chatForm = document.getElementById(
     "chat-form",
@@ -867,9 +829,15 @@ export async function init(): Promise<void> {
   const appContainer = document.getElementById("chat-app-container");
   if (btnBack && appContainer) {
     btnBack.onclick = () => {
+      selectVersion++;
       appContainer.classList.remove("chat-active");
       activeReceiverId = null;
       activePartner = null;
+      resetChatHeader();
+      renderEmptyMessageArea(
+        "Chọn cuộc trò chuyện",
+        "Chọn một hội thoại trong danh sách để bắt đầu nhắn tin.",
+      );
       document
         .querySelectorAll(".conversation-item")
         .forEach((el) => el.classList.remove("active"));
@@ -1007,19 +975,27 @@ export async function init(): Promise<void> {
     });
   }
 
-  // Lightbox phóng to ảnh
+  // Lightbox phóng to ảnh (delegated listener trên #message-area, không dùng inline onclick)
   const lightbox = document.getElementById("image-lightbox");
   const lightboxImg = document.getElementById(
     "lightbox-img",
   ) as HTMLImageElement | null;
   const btnCloseLightbox = document.getElementById("btn-close-lightbox");
+  const messageAreaEl = document.getElementById("message-area");
 
-  (window as any).__openChatLightbox = (src: string) => {
-    if (lightbox && lightboxImg) {
-      lightboxImg.src = src;
-      lightbox.classList.remove("d-none");
-    }
-  };
+  if (messageAreaEl && lightbox && lightboxImg) {
+    messageAreaEl.addEventListener("click", (e) => {
+      const img = (e.target as HTMLElement).closest<HTMLImageElement>(
+        "img.chat-bubble-image[data-lightbox-src]",
+      );
+      if (!img) return;
+      const src = img.dataset.lightboxSrc;
+      if (src && isSafeImageUrl(src)) {
+        lightboxImg.src = src;
+        lightbox.classList.remove("d-none");
+      }
+    });
+  }
 
   if (btnCloseLightbox && lightbox) {
     btnCloseLightbox.addEventListener("click", () => {
@@ -1045,6 +1021,45 @@ export async function init(): Promise<void> {
       showToast("Tính năng sẽ được hoàn thiện trong thời gian sắp tới", "info");
     });
   });
+
+  // Cố gắng kết nối STOMP WebSocket
+  try {
+    chatService.setCallbacks(onMessageReceived, onErrorReceived, onAckReceived);
+    chatService.connect();
+  } catch (err) {
+    // WebSocket chưa sẵn sàng, kích hoạt fallback mode
+  }
+
+  // Tải danh sách hội thoại thực tế từ API Database
+  try {
+    const data = await chatService.getConversations();
+    conversations = Array.isArray(data) ? data : [];
+  } catch (error) {
+    console.warn("Could not fetch conversations:", error);
+    conversations = [];
+  }
+
+  // Render danh sách hội thoại
+  renderConversations(conversations);
+
+  if (conversations.length > 0) {
+    if (typeof window !== "undefined" && window.innerWidth >= 768) {
+      await selectConversation(conversations[0].userId);
+    } else {
+      resetChatHeader();
+      renderEmptyMessageArea(
+        "Chọn cuộc trò chuyện",
+        "Chọn một hội thoại trong danh sách để bắt đầu nhắn tin.",
+      );
+    }
+  } else {
+    // Nếu chưa có cuộc hội thoại nào, giữ header trung tính & hiển thị empty state
+    resetChatHeader();
+    renderEmptyMessageArea(
+      "Chưa có cuộc trò chuyện nào",
+      "Hãy kết nối và nhắn tin cùng Huấn luyện viên hoặc Hội viên!",
+    );
+  }
 }
 
 // Tự động khởi chạy nếu truy cập file chat.html độc lập (không qua SPA router)

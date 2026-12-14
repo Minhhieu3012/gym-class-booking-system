@@ -84,6 +84,11 @@
   border-left: 5px solid #0dcaf0;
 }
 
+.booking-card.status-no-show {
+  border-left: 5px solid #dc3545;
+  opacity: 0.9;
+}
+
 /* Status Badges */
 .status-badge {
   display: inline-flex;
@@ -121,6 +126,11 @@
   color: #0288d1;
 }
 
+.status-badge-no-show {
+  background: #fde8e8;
+  color: #c81e1e;
+}
+
 /* Meta Pills */
 .booking-meta-pill {
   display: inline-flex;
@@ -143,7 +153,8 @@
 }
 
 /* Action Buttons */
-.btn-cancel-booking {
+.btn-cancel-booking,
+.btn-reschedule-pt-booking {
   font-size: var(--text-sm);
   font-weight: 700;
   padding: 0.5rem 1rem;
@@ -154,6 +165,50 @@
 .btn-cancel-booking:hover {
   transform: translateY(-1px);
   box-shadow: 0 4px 10px rgba(220, 53, 69, 0.3);
+}
+
+.btn-reschedule-pt-booking:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 4px 10px rgba(13, 110, 253, 0.25);
+}
+
+/* PT Reschedule Modal */
+.reschedule-current-box {
+  background: var(--color-surface-alt);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  padding: 0.85rem 1rem;
+}
+
+.reschedule-slots-list {
+  max-height: 290px;
+  overflow-y: auto;
+  padding-right: 0.15rem;
+}
+
+.reschedule-slot-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.75rem 0.9rem;
+  border: 1.5px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  cursor: pointer;
+  transition: all var(--transition-fast);
+  margin: 0;
+}
+
+.reschedule-slot-option:hover {
+  border-color: rgba(13, 110, 253, 0.55);
+  background: var(--color-surface-alt);
+}
+
+.reschedule-slot-option.selected {
+  border-color: #0d6efd;
+  background: rgba(13, 110, 253, 0.08);
+  box-shadow: 0 0 0 2px rgba(13, 110, 253, 0.15);
 }
 
 /* Empty State */
@@ -202,6 +257,7 @@
   }
 
   .booking-card .btn-cancel-booking,
+  .booking-card .btn-reschedule-pt-booking,
   .booking-card .btn-review {
     width: 100%;
     justify-content: center;

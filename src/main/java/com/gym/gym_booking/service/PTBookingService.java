@@ -3,6 +3,7 @@ package com.gym.gym_booking.service;
 import com.gym.gym_booking.dto.pt_booking.PTBookingCancelRequestDTO;
 import com.gym.gym_booking.dto.pt_booking.PTBookingCreateRequestDTO;
 import com.gym.gym_booking.dto.pt_booking.PTBookingDecisionRequestDTO;
+import com.gym.gym_booking.dto.pt_booking.PTBookingRescheduleRequestDTO;
 import com.gym.gym_booking.dto.pt_booking.PTBookingResponseDTO;
 import com.gym.gym_booking.dto.class_booking.AttendanceUpdateRequestDTO;
 import com.gym.gym_booking.enums.PTBookingStatus;
@@ -39,6 +40,11 @@ public interface PTBookingService {
     PTBookingResponseDTO cancelBooking(
             Long id,
             PTBookingCancelRequestDTO request
+    );
+
+    PTBookingResponseDTO rescheduleBooking(
+            Long id,
+            PTBookingRescheduleRequestDTO request
     );
 
     PTBookingResponseDTO updateAttendance(

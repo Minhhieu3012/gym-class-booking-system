@@ -7,23 +7,27 @@ import com.gym.gym_booking.entity.PTBooking;
 import com.gym.gym_booking.entity.TrainerTimeSlot;
 import com.gym.gym_booking.entity.User;
 import com.gym.gym_booking.enums.AttendanceStatus;
+import com.gym.gym_booking.enums.ClassBookingStatus;
+import com.gym.gym_booking.enums.GymClassStatus;
 import com.gym.gym_booking.enums.MemberPackageStatus;
 import com.gym.gym_booking.enums.PTBookingStatus;
 import com.gym.gym_booking.enums.TimeSlotStatus;
 import com.gym.gym_booking.enums.UserRole;
 import com.gym.gym_booking.enums.UserStatus;
 import com.gym.gym_booking.exception.PTBookingCancellationDeadlineException;
+import com.gym.gym_booking.repository.ClassBookingRepository;
+import com.gym.gym_booking.repository.GymClassRepository;
 import com.gym.gym_booking.repository.MemberPackageRepository;
 import com.gym.gym_booking.repository.PTBookingRepository;
 import com.gym.gym_booking.repository.TrainerTimeSlotRepository;
 import com.gym.gym_booking.repository.UserRepository;
 import com.gym.gym_booking.service.PTBookingService;
-import jakarta.transaction.Transactional;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
 import java.time.Duration;
@@ -31,13 +35,23 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
+import java.util.List;
 
 @Service
 public class PTBookingServiceImpl implements PTBookingService {
 
+    private static final List<GymClassStatus> ACTIVE_CLASS_STATUSES =
+            List.of(GymClassStatus.SCHEDULED, GymClassStatus.FULL);
+    private static final List<ClassBookingStatus> OCCUPIED_CLASS_BOOKING_STATUSES =
+            List.of(ClassBookingStatus.CONFIRMED, ClassBookingStatus.COMPLETED);
+    private static final List<PTBookingStatus> OCCUPIED_PT_BOOKING_STATUSES =
+            List.of(PTBookingStatus.PENDING, PTBookingStatus.CONFIRMED, PTBookingStatus.COMPLETED);
+
     private final PTBookingRepository ptBookingRepository;
     private final TrainerTimeSlotRepository trainerTimeSlotRepository;
     private final MemberPackageRepository memberPackageRepository;
+    private final GymClassRepository gymClassRepository;
+    private final ClassBookingRepository classBookingRepository;
     private final UserRepository userRepository;
     private final com.gym.gym_booking.service.NotificationService notificationService;
     private final Clock bookingClock;
@@ -46,6 +60,8 @@ public class PTBookingServiceImpl implements PTBookingService {
             PTBookingRepository ptBookingRepository,
             TrainerTimeSlotRepository trainerTimeSlotRepository,
             MemberPackageRepository memberPackageRepository,
+            GymClassRepository gymClassRepository,
+            ClassBookingRepository classBookingRepository,
             UserRepository userRepository,
             com.gym.gym_booking.service.NotificationService notificationService,
             Clock bookingClock
@@ -53,6 +69,8 @@ public class PTBookingServiceImpl implements PTBookingService {
         this.ptBookingRepository = ptBookingRepository;
         this.trainerTimeSlotRepository = trainerTimeSlotRepository;
         this.memberPackageRepository = memberPackageRepository;
+        this.gymClassRepository = gymClassRepository;
+        this.classBookingRepository = classBookingRepository;
         this.userRepository = userRepository;
         this.notificationService = notificationService;
         this.bookingClock = bookingClock;
@@ -106,6 +124,9 @@ public class PTBookingServiceImpl implements PTBookingService {
             );
         }
 
+        // Level 2 lock: lock member & trainer users in ascending ID order before Level 4 MemberPackage.
+        lockUsersInOrder(member.getId(), trainer.getId());
+
         boolean alreadyBooked =
                 ptBookingRepository
                         .existsByTrainerTimeSlotIdAndStatus(
@@ -123,6 +144,8 @@ public class PTBookingServiceImpl implements PTBookingService {
                     "This time slot has already been booked"
             );
         }
+
+        validateNoScheduleConflicts(member.getId(), trainer.getId(), slot, null);
 
         MemberPackage memberPackage;
 
@@ -315,6 +338,15 @@ public class PTBookingServiceImpl implements PTBookingService {
             );
         }
 
+        // Level 2 lock: lock member & trainer users in ascending ID order.
+        lockUsersInOrder(booking.getMember().getId(), trainer.getId());
+        validateNoScheduleConflicts(
+                booking.getMember().getId(),
+                trainer.getId(),
+                booking.getTrainerTimeSlot(),
+                booking.getId()
+        );
+
         booking.setStatus(PTBookingStatus.CONFIRMED);
         booking.setRejectReason(null);
 
@@ -452,6 +484,114 @@ public class PTBookingServiceImpl implements PTBookingService {
         return mapToResponse(
                 ptBookingRepository.save(booking)
         );
+    }
+
+    @Override
+    @Transactional
+    public PTBookingResponseDTO rescheduleBooking(
+            Long id,
+            PTBookingRescheduleRequestDTO request
+    ) {
+        User member = getCurrentUser();
+        validateMember(member);
+
+        if (id == null) {
+            throw new RuntimeException("Booking ID is required");
+        }
+        if (request == null || request.getNewTimeSlotId() == null) {
+            throw new RuntimeException("New time slot ID is required");
+        }
+
+        Long newTimeSlotId = request.getNewTimeSlotId();
+        PTBookingRepository.RescheduleLookup lookup = ptBookingRepository.findRescheduleLookupByBookingId(id)
+                .orElseThrow(() -> new RuntimeException("PT booking not found"));
+
+        if (!lookup.getMemberId().equals(member.getId())) {
+            throw new RuntimeException("You cannot reschedule this booking");
+        }
+
+        Long oldSlotId = lookup.getTimeSlotId();
+        if (newTimeSlotId.equals(oldSlotId)) {
+            throw new RuntimeException("New time slot must be different from current time slot");
+        }
+
+        // Level 1 lock: acquire both slots in strictly ascending ID order to guarantee zero deadlocks.
+        Long lowerSlotId = Math.min(oldSlotId, newTimeSlotId);
+        Long higherSlotId = Math.max(oldSlotId, newTimeSlotId);
+        TrainerTimeSlot firstLocked = trainerTimeSlotRepository.findByIdForUpdate(lowerSlotId)
+                .orElseThrow(() -> new RuntimeException("Trainer time slot not found"));
+        TrainerTimeSlot secondLocked = trainerTimeSlotRepository.findByIdForUpdate(higherSlotId)
+                .orElseThrow(() -> new RuntimeException("Trainer time slot not found"));
+
+        TrainerTimeSlot oldSlot = oldSlotId.equals(lowerSlotId) ? firstLocked : secondLocked;
+        TrainerTimeSlot newSlot = newTimeSlotId.equals(lowerSlotId) ? firstLocked : secondLocked;
+
+        // Re-fetch booking after Level 1 locks so we read committed state and verify oldSlot still matches.
+        PTBooking booking = findBookingById(id);
+
+        if (!booking.getMember().getId().equals(member.getId())) {
+            throw new RuntimeException("You cannot reschedule this booking");
+        }
+
+        if (!booking.getTrainerTimeSlot().getId().equals(oldSlotId)) {
+            throw new RuntimeException("PT booking time slot has changed, please retry");
+        }
+
+        if (booking.getStatus() != PTBookingStatus.PENDING
+                && booking.getStatus() != PTBookingStatus.CONFIRMED) {
+            throw new RuntimeException("Only PENDING or CONFIRMED booking can be rescheduled");
+        }
+
+        Instant now = bookingClock.instant();
+        ZoneId bookingZone = bookingClock.getZone();
+        Instant originalStart = oldSlot.getStartTime().atZone(bookingZone).toInstant();
+        if (!originalStart.isAfter(now) || originalStart.isBefore(now.plus(Duration.ofHours(24)))) {
+            throw new PTBookingCancellationDeadlineException(
+                    "Cannot reschedule booking less than 24 hours before start time"
+            );
+        }
+
+        User trainer = booking.getTrainer();
+        if (trainer == null || trainer.getRole() != UserRole.TRAINER || trainer.getStatus() != UserStatus.ACTIVE) {
+            throw new RuntimeException("Trainer is not available");
+        }
+
+        if (newSlot.getStatus() != TimeSlotStatus.AVAILABLE) {
+            throw new RuntimeException("New trainer time slot is not available");
+        }
+
+        if (newSlot.getTrainer() == null || !newSlot.getTrainer().getId().equals(trainer.getId())) {
+            throw new RuntimeException("New time slot must belong to the same trainer");
+        }
+
+        LocalDateTime nowDateTime = LocalDateTime.ofInstant(now, bookingZone);
+        if (!newSlot.getStartTime().isAfter(nowDateTime)) {
+            throw new RuntimeException("Cannot reschedule to a time slot that has already started");
+        }
+
+        // Level 2 lock: lock member & trainer users in ascending ID order.
+        lockUsersInOrder(member.getId(), trainer.getId());
+
+        boolean newSlotBooked =
+                ptBookingRepository.existsByTrainerTimeSlotIdAndStatus(newSlot.getId(), PTBookingStatus.PENDING)
+                        || ptBookingRepository.existsByTrainerTimeSlotIdAndStatus(newSlot.getId(), PTBookingStatus.CONFIRMED);
+        if (newSlotBooked) {
+            throw new RuntimeException("This time slot has already been booked");
+        }
+
+        validateNoScheduleConflicts(member.getId(), trainer.getId(), newSlot, booking.getId());
+
+        oldSlot.setStatus(TimeSlotStatus.AVAILABLE);
+        newSlot.setStatus(TimeSlotStatus.BOOKED);
+        booking.setTrainerTimeSlot(newSlot);
+
+        trainerTimeSlotRepository.save(oldSlot);
+        trainerTimeSlotRepository.save(newSlot);
+        PTBooking saved = ptBookingRepository.save(booking);
+
+        PTBookingResponseDTO response = mapToResponse(saved);
+        response.setMessage("PT booking rescheduled successfully");
+        return response;
     }
 
     @Override
@@ -642,6 +782,63 @@ public class PTBookingServiceImpl implements PTBookingService {
         }
     }
 
+    private void lockUsersInOrder(Long firstUserId, Long secondUserId) {
+        if (firstUserId.equals(secondUserId)) {
+            userRepository.findByIdForUpdate(firstUserId)
+                    .orElseThrow(() -> new RuntimeException("User not found"));
+            return;
+        }
+        Long lowerId = Math.min(firstUserId, secondUserId);
+        Long higherId = Math.max(firstUserId, secondUserId);
+        userRepository.findByIdForUpdate(lowerId)
+                .orElseThrow(() -> new RuntimeException("User not found"));
+        userRepository.findByIdForUpdate(higherId)
+                .orElseThrow(() -> new RuntimeException("User not found"));
+    }
+
+    private void validateNoScheduleConflicts(
+            Long memberId,
+            Long trainerId,
+            TrainerTimeSlot slot,
+            Long excludePtBookingId
+    ) {
+        if (gymClassRepository.existsTrainerTimeOverlap(
+                trainerId,
+                slot.getStartTime(),
+                slot.getEndTime(),
+                ACTIVE_CLASS_STATUSES
+        )) {
+            throw new RuntimeException(
+                    "Trainer already has a scheduled class at this time"
+            );
+        }
+
+        if (ptBookingRepository.existsOverlappingActiveBooking(
+                List.of(memberId),
+                OCCUPIED_PT_BOOKING_STATUSES,
+                excludePtBookingId,
+                slot.getStartTime(),
+                slot.getEndTime()
+        )) {
+            throw new RuntimeException(
+                    "Member already has another personal training booking at this time"
+            );
+        }
+
+        if (classBookingRepository.existsOverlappingActiveBooking(
+                List.of(memberId),
+                OCCUPIED_CLASS_BOOKING_STATUSES,
+                ACTIVE_CLASS_STATUSES,
+                null,
+                slot.getStartTime(),
+                slot.getEndTime()
+        )) {
+            throw new RuntimeException(
+                    "Member already has a class booking at this time"
+            );
+        }
+    }
+
     private PTBooking findBookingForUpdate(Long id) {
         if (id == null) {
             throw new RuntimeException("Booking ID is required");
@@ -651,7 +848,11 @@ public class PTBookingServiceImpl implements PTBookingService {
                 .orElseThrow(() -> new RuntimeException("PT booking not found"));
         trainerTimeSlotRepository.findByIdForUpdate(timeSlotId)
                 .orElseThrow(() -> new RuntimeException("Trainer time slot not found"));
-        return findBookingById(id);
+        PTBooking booking = findBookingById(id);
+        if (!booking.getTrainerTimeSlot().getId().equals(timeSlotId)) {
+            throw new RuntimeException("PT booking time slot has changed, please retry");
+        }
+        return booking;
     }
 
     private PTBooking findBookingById(Long id) {
@@ -726,6 +927,7 @@ public class PTBookingServiceImpl implements PTBookingService {
 
         if (booking.getTrainerTimeSlot() != null) {
             builder.trainerTimeSlotId(booking.getTrainerTimeSlot().getId())
+                    .timeSlotId(booking.getTrainerTimeSlot().getId())
                     .startTime(booking.getTrainerTimeSlot().getStartTime())
                     .endTime(booking.getTrainerTimeSlot().getEndTime());
         }

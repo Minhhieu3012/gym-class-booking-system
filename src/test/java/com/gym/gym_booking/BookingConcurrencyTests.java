@@ -285,6 +285,197 @@ class BookingConcurrencyTests {
         }
     }
 
+    @Test
+    void simultaneousClassAndPtSlotCreateForSameTrainerRejectsOverlap() throws Exception {
+        String adminEmail = fixture + "-cross-admin@example.test";
+        createUser(adminEmail, "ADMIN");
+        LocalDateTime start = LocalDateTime.now().plusDays(9).withNano(0);
+        try {
+            List<String> results = runTogether("users", trainerId, true,
+                    () -> scheduleClass(adminEmail, trainerId, roomId, start),
+                    () -> schedulePtSlot(start));
+
+            assertThat(results).filteredOn("accepted"::equals).hasSize(1);
+            assertThat(results.get(0)).isIn("accepted", "Trainer already has a personal training slot at this time");
+            assertThat(results.get(1)).isIn("accepted", "Time slot overlaps with trainer's scheduled class");
+            int classCount = jdbc.queryForObject("""
+                    SELECT count(*) FROM gym_classes
+                    WHERE trainer_id = ? AND start_time = ? AND status <> 'CANCELLED'
+                    """, Integer.class, trainerId, start);
+            int slotCount = jdbc.queryForObject("""
+                    SELECT count(*) FROM trainer_time_slots
+                    WHERE trainer_id = ? AND start_time = ? AND status <> 'INACTIVE'
+                    """, Integer.class, trainerId, start);
+            assertThat(classCount + slotCount).isEqualTo(1);
+        } finally {
+            jdbc.update("DELETE FROM gym_classes WHERE title = ?", fixture);
+        }
+    }
+
+    @Test
+    void simultaneousOverlappingClassAndPtBookingForSameMemberAllowsOnlyOne() throws Exception {
+        long secondTrainer = createUser(fixture + "-cross-trainer@example.test", "TRAINER");
+        Member member = createMember(5);
+        long memberId = userIds.get(userIds.size() - 1);
+        LocalDateTime start = LocalDateTime.now().plusDays(11).withNano(0);
+        long group = insert("""
+                INSERT INTO gym_classes
+                (title, max_capacity, current_count, start_time, end_time, status, class_type_id, trainer_id, room_id, created_by)
+                VALUES (?, 5, 0, ?, ?, 'SCHEDULED', ?, ?, ?, ?) RETURNING id
+                """, fixture, start, start.plusHours(1), classTypeId, secondTrainer, roomId, secondTrainer);
+        classIds.add(group);
+        long slot = createSlot(start, "AVAILABLE");
+
+        List<String> results = runTogether("users", memberId,
+                () -> bookClass(member, group, member.packageId()),
+                () -> bookPt(member, slot, member.packageId()));
+
+        assertThat(results).filteredOn("accepted"::equals).hasSize(1);
+        assertThat(results.get(0)).isIn("accepted", "Member already has a personal training booking at this time");
+        assertThat(results.get(1)).isIn("accepted", "Member already has a class booking at this time");
+        int classCount = number("SELECT count(*) FROM class_bookings WHERE gym_class_id = ?", group);
+        int ptCount = number("SELECT count(*) FROM pt_bookings WHERE trainer_time_slot_id = ?", slot);
+        assertThat(classCount + ptCount).isEqualTo(1);
+        assertThat(remaining(member)).isEqualTo(4);
+    }
+
+    @Test
+    void movingClassWithEnrolledMemberCannotRaceWithMemberBookingOverlappingPtSession() throws Exception {
+        long secondTrainer = createUser(fixture + "-move-trainer@example.test", "TRAINER");
+        Member member = createMember(5);
+        long memberId = userIds.get(userIds.size() - 1);
+        LocalDateTime initialStart = LocalDateTime.now().plusDays(5).withNano(0);
+        LocalDateTime targetStart = LocalDateTime.now().plusDays(12).withNano(0);
+
+        long group = insert("""
+                INSERT INTO gym_classes
+                (title, max_capacity, current_count, start_time, end_time, status, class_type_id, trainer_id, room_id, created_by)
+                VALUES (?, 5, 0, ?, ?, 'SCHEDULED', ?, ?, ?, ?) RETURNING id
+                """, fixture, initialStart, initialStart.plusHours(1), classTypeId, secondTrainer, roomId, secondTrainer);
+        classIds.add(group);
+        bookClass(member, group, member.packageId());
+
+        long slotAtTarget = createSlot(targetStart, "AVAILABLE");
+        var moveRequest = new com.gym.gym_booking.dto.gym_class.GymClassUpdateRequestDTO();
+        moveRequest.setStartTime(targetStart);
+        moveRequest.setEndTime(targetStart.plusHours(1));
+
+        List<String> results = runTogether("users", memberId,
+                () -> gymClasses.updateClass(group, moveRequest),
+                () -> bookPt(member, slotAtTarget, member.packageId()));
+
+        assertThat(results).filteredOn("accepted"::equals).hasSize(1);
+        assertThat(results.get(0)).isIn("accepted", "Rescheduling conflicts with an enrolled member's existing booking");
+        assertThat(results.get(1)).isIn("accepted", "Member already has a class booking at this time");
+
+        LocalDateTime persistedClassStart = jdbc.queryForObject(
+                "SELECT start_time FROM gym_classes WHERE id = ?", LocalDateTime.class, group);
+        int ptCount = number("SELECT count(*) FROM pt_bookings WHERE trainer_time_slot_id = ?", slotAtTarget);
+        boolean classMoved = targetStart.equals(persistedClassStart);
+        assertThat((classMoved ? 1 : 0) + ptCount).isEqualTo(1);
+        assertThat(remaining(member)).isEqualTo(classMoved ? 4 : 3);
+    }
+
+    @Test
+    void reschedulingPtBookingCannotRaceWithAnotherMemberBookingTheTargetSlot() throws Exception {
+        Member first = createMember(2);
+        Member second = createMember(2);
+        LocalDateTime oldStart = LocalDateTime.now().plusDays(6).withNano(0);
+        LocalDateTime targetStart = LocalDateTime.now().plusDays(7).withNano(0);
+        long oldSlot = createSlot(oldStart, "AVAILABLE");
+        long targetSlot = createSlot(targetStart, "AVAILABLE");
+        long firstBooking = bookPt(first, oldSlot, first.packageId());
+
+        var reschedule = new com.gym.gym_booking.dto.pt_booking.PTBookingRescheduleRequestDTO();
+        reschedule.setNewTimeSlotId(targetSlot);
+
+        List<String> results = runTogether("trainer_time_slots", targetSlot,
+                () -> asMember(first, () -> ptBookings.rescheduleBooking(firstBooking, reschedule)),
+                () -> bookPt(second, targetSlot, second.packageId()));
+
+        assertThat(results).filteredOn("accepted"::equals).hasSize(1);
+        assertThat(results.get(0)).isIn("accepted", "New trainer time slot is not available");
+        assertThat(results.get(1)).isIn("accepted", "Trainer time slot is not available");
+        assertThat(number("SELECT count(*) FROM pt_bookings WHERE trainer_time_slot_id = ?", targetSlot)).isEqualTo(1);
+        boolean rescheduled = "accepted".equals(results.get(0));
+        assertThat(jdbc.queryForObject("SELECT status FROM trainer_time_slots WHERE id = ?", String.class, oldSlot))
+                .isEqualTo(rescheduled ? "AVAILABLE" : "BOOKED");
+        assertThat(jdbc.queryForObject("SELECT status FROM trainer_time_slots WHERE id = ?", String.class, targetSlot))
+                .isEqualTo("BOOKED");
+        assertThat(remaining(first)).isEqualTo(1);
+        assertThat(remaining(second)).isEqualTo(rescheduled ? 2 : 1);
+    }
+
+    @Test
+    void reschedulingPtBookingCannotRaceWithCancellingTheSameBooking() throws Exception {
+        Member member = createMember(2);
+        LocalDateTime oldStart = LocalDateTime.now().plusDays(6).withNano(0);
+        LocalDateTime targetStart = LocalDateTime.now().plusDays(7).withNano(0);
+        long oldSlot = createSlot(oldStart, "AVAILABLE");
+        long targetSlot = createSlot(targetStart, "AVAILABLE");
+        long booking = bookPt(member, oldSlot, member.packageId());
+
+        var reschedule = new com.gym.gym_booking.dto.pt_booking.PTBookingRescheduleRequestDTO();
+        reschedule.setNewTimeSlotId(targetSlot);
+        var cancel = new com.gym.gym_booking.dto.pt_booking.PTBookingCancelRequestDTO();
+        cancel.setCancelReason("Change of plans");
+
+        List<String> results = runTogether("trainer_time_slots", oldSlot,
+                () -> asMember(member, () -> ptBookings.rescheduleBooking(booking, reschedule)),
+                () -> asMember(member, () -> ptBookings.cancelBooking(booking, cancel)));
+
+        assertThat(results).filteredOn("accepted"::equals).hasSize(1);
+        assertThat(results.get(0)).isIn("accepted", "Only PENDING or CONFIRMED booking can be rescheduled");
+        assertThat(results.get(1)).isIn("accepted", "PT booking time slot has changed, please retry");
+
+        boolean rescheduled = "accepted".equals(results.get(0));
+        assertThat(jdbc.queryForObject("SELECT status FROM pt_bookings WHERE id = ?", String.class, booking))
+                .isEqualTo(rescheduled ? "PENDING" : "CANCELLED");
+        assertThat(jdbc.queryForObject("SELECT trainer_time_slot_id FROM pt_bookings WHERE id = ?", Long.class, booking))
+                .isEqualTo(rescheduled ? targetSlot : oldSlot);
+        assertThat(jdbc.queryForObject("SELECT status FROM trainer_time_slots WHERE id = ?", String.class, oldSlot))
+                .isEqualTo("AVAILABLE");
+        assertThat(jdbc.queryForObject("SELECT status FROM trainer_time_slots WHERE id = ?", String.class, targetSlot))
+                .isEqualTo(rescheduled ? "BOOKED" : "AVAILABLE");
+        assertThat(remaining(member)).isEqualTo(rescheduled ? 1 : 2);
+    }
+
+    @Test
+    void simultaneousReschedulesToLowerAndHigherSlotsAllowOnlyOneWithoutDeadlock() throws Exception {
+        Member member = createMember(2);
+        LocalDateTime lowStart = LocalDateTime.now().plusDays(6).withNano(0);
+        LocalDateTime oldStart = LocalDateTime.now().plusDays(7).withNano(0);
+        LocalDateTime highStart = LocalDateTime.now().plusDays(8).withNano(0);
+        long lowSlot = createSlot(lowStart, "AVAILABLE");
+        long oldSlot = createSlot(oldStart, "AVAILABLE");
+        long highSlot = createSlot(highStart, "AVAILABLE");
+        assertThat(lowSlot).isLessThan(oldSlot);
+        assertThat(oldSlot).isLessThan(highSlot);
+
+        long booking = bookPt(member, oldSlot, member.packageId());
+
+        var toLow = new com.gym.gym_booking.dto.pt_booking.PTBookingRescheduleRequestDTO();
+        toLow.setNewTimeSlotId(lowSlot);
+        var toHigh = new com.gym.gym_booking.dto.pt_booking.PTBookingRescheduleRequestDTO();
+        toHigh.setNewTimeSlotId(highSlot);
+
+        List<String> results = runTogether("trainer_time_slots", oldSlot,
+                () -> asMember(member, () -> ptBookings.rescheduleBooking(booking, toLow)),
+                () -> asMember(member, () -> ptBookings.rescheduleBooking(booking, toHigh)));
+
+        assertThat(results).containsExactlyInAnyOrder("accepted", "PT booking time slot has changed, please retry");
+        assertThat(jdbc.queryForObject("SELECT status FROM trainer_time_slots WHERE id = ?", String.class, oldSlot))
+                .isEqualTo("AVAILABLE");
+
+        long finalSlot = jdbc.queryForObject("SELECT trainer_time_slot_id FROM pt_bookings WHERE id = ?", Long.class, booking);
+        assertThat(finalSlot).isIn(lowSlot, highSlot);
+        assertThat(jdbc.queryForObject("SELECT status FROM trainer_time_slots WHERE id = ?", String.class, lowSlot))
+                .isEqualTo(finalSlot == lowSlot ? "BOOKED" : "AVAILABLE");
+        assertThat(jdbc.queryForObject("SELECT status FROM trainer_time_slots WHERE id = ?", String.class, highSlot))
+                .isEqualTo(finalSlot == highSlot ? "BOOKED" : "AVAILABLE");
+        assertThat(remaining(member)).isEqualTo(1);
+    }
+
     private Object scheduleClass(String email, long trainer, long room, LocalDateTime start) {
         var request = new com.gym.gym_booking.dto.gym_class.GymClassRequestDTO();
         request.setTitle(fixture);

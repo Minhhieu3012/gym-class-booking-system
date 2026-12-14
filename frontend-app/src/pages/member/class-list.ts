@@ -3,8 +3,13 @@ import "./class-list.css";
 
 import { bookingService } from "../../services/booking.service";
 import { classTypeService } from "../../services/admin-core.service";
+import { hasRole, isAuthenticated } from "../../core/api";
 
-import type { GymClass, ClassQueryParams } from "../../models/booking";
+import type {
+  GymClass,
+  ClassBooking,
+  ClassQueryParams,
+} from "../../models/booking";
 import type { ClassTypeResponse } from "../../models/admin";
 
 import { renderNavbar, initNavbar } from "../../components/navbar";
@@ -195,10 +200,32 @@ export async function loadClasses(
       dateDisplay.textContent = "Tất cả ngày";
     }
 
-    const response = await bookingService.getClasses(params);
+    const shouldFetchMyBookings = isAuthenticated() && hasRole("MEMBER");
+    const [response, myBookingsRes] = await Promise.all([
+      bookingService.getClasses(params),
+      shouldFetchMyBookings
+        ? bookingService
+            .getMyClassBookings({ status: "CONFIRMED", size: 200 })
+            .catch(() => null)
+        : Promise.resolve(null),
+    ]);
     const classes: GymClass[] = Array.isArray(response)
       ? response
       : (response?.content ?? []);
+
+    const bookedClassIds = new Set<number>();
+    if (myBookingsRes) {
+      const myBookings: ClassBooking[] = Array.isArray(myBookingsRes)
+        ? myBookingsRes
+        : (myBookingsRes?.content ?? []);
+      for (const b of myBookings) {
+        if (b.status && b.status !== "CONFIRMED") continue;
+        const cid = b.gymClassId ?? b.gymClass?.id;
+        if (typeof cid === "number") {
+          bookedClassIds.add(cid);
+        }
+      }
+    }
 
     if (countBadge) {
       countBadge.textContent = String(classes.length);
@@ -234,18 +261,23 @@ export async function loadClasses(
       .map((cls) => {
         const startTime = new Date(cls.startTime);
         const isPast = startTime.getTime() <= now.getTime();
-        const isFull = cls.currentCount >= cls.maxCapacity;
+        const isBooked = bookedClassIds.has(cls.id);
+        const isFull =
+          cls.currentCount >= cls.maxCapacity || cls.status === "FULL";
 
         // Xác định card modifier
         let cardModifier = "class-available";
         if (isPast) {
           cardModifier = "class-past";
+        } else if (isBooked) {
+          cardModifier = "class-available";
         } else if (isFull) {
           cardModifier = "class-full";
         }
 
         // Logic render nút Đặt lớp:
         // - Nếu startTime đã qua: Disable nút và đổi text thành "Đã diễn ra"
+        // - Nếu hội viên đã đặt lớp này: Disable nút xanh "Đã đặt" (ưu tiên trước "Đã đầy")
         // - Nếu currentCount >= maxCapacity: Disable nút và đổi text thành "Đã đầy"
         // - Còn lại: Nút "Đặt ngay" (class: btn-book-class)
         let actionBtnHtml = "";
@@ -253,6 +285,13 @@ export async function loadClasses(
           actionBtnHtml = `
             <button type="button" class="btn btn-secondary btn-book-class w-100 justify-content-center" disabled>
               Đã diễn ra
+            </button>
+          `;
+        } else if (isBooked) {
+          actionBtnHtml = `
+            <button type="button" class="btn btn-outline-success btn-book-class btn-booked-class w-100 justify-content-center d-inline-flex align-items-center gap-1" disabled>
+              <i class="bi bi-check-circle-fill"></i>
+              <span>Đã đặt</span>
             </button>
           `;
         } else if (isFull) {
