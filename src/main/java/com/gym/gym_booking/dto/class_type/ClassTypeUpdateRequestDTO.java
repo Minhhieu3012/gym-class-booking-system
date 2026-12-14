@@ -1,5 +1,6 @@
 package com.gym.gym_booking.dto.class_type;
 
+import com.fasterxml.jackson.annotation.JsonAlias;
 import jakarta.validation.constraints.Size;
 
 public class ClassTypeUpdateRequestDTO {
@@ -12,6 +13,7 @@ public class ClassTypeUpdateRequestDTO {
 
     private String description;
 
+    @JsonAlias("isActive")
     private Boolean active;
 
     public String getName() {

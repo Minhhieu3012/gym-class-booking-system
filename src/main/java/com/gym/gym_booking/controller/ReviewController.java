@@ -50,10 +50,29 @@ public class ReviewController {
             Authentication authentication,
             @PageableDefault(size = 10, sort = "createdAt", direction = Sort.Direction.DESC) Pageable pageable
     ) {
-        boolean admin = authentication != null && authentication.getAuthorities().stream()
-                .anyMatch(authority -> authority.getAuthority().equals("ROLE_ADMIN"));
+        boolean admin = isAdmin(authentication);
         Page<Review> page = reviewRepository.findAllFiltered(rating, admin ? hidden : Boolean.FALSE, pageable);
         return ResponseEntity.ok(page.map(review -> toResponse(review, admin)));
+    }
+
+    @GetMapping("/{id}")
+    @Transactional(readOnly = true)
+    public ResponseEntity<ReviewResponseDTO> getReviewById(
+            @PathVariable Long id,
+            Authentication authentication
+    ) {
+        boolean admin = isAdmin(authentication);
+        Review review = reviewRepository.findByIdWithDetails(id)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Review not found"));
+        if (Boolean.TRUE.equals(review.getHidden()) && !admin) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Review not found");
+        }
+        return ResponseEntity.ok(toResponse(review, admin));
+    }
+
+    private boolean isAdmin(Authentication authentication) {
+        return authentication != null && authentication.getAuthorities().stream()
+                .anyMatch(authority -> authority.getAuthority().equals("ROLE_ADMIN"));
     }
 
     @PatchMapping("/{id}/hide")

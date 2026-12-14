@@ -10,6 +10,7 @@ import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 
+import com.gym.gym_booking.dto.member_package.MemberPackagePurchaseResponseDTO;
 import com.gym.gym_booking.dto.transaction.TransactionCreateRequestDTO;
 import com.gym.gym_booking.dto.transaction.TransactionResponseDTO;
 import com.gym.gym_booking.entity.MemberPackage;
@@ -48,11 +49,37 @@ public class PaymentServiceImpl implements PaymentService {
         this.userRepository = userRepository;
     }
 
-@Override
-@Transactional
-public TransactionResponseDTO createTransaction(
-        TransactionCreateRequestDTO request
-) {
+    @Override
+    @Transactional
+    public TransactionResponseDTO createTransaction(
+            TransactionCreateRequestDTO request
+    ) {
+        return mapToResponse(executePurchaseTransaction(request));
+    }
+
+    @Override
+    @Transactional
+    public MemberPackagePurchaseResponseDTO purchaseMemberPackage(
+            TransactionCreateRequestDTO request
+    ) {
+        Transaction saved = executePurchaseTransaction(request);
+        MemberPackage memberPackage = saved.getMemberPackage();
+        return new MemberPackagePurchaseResponseDTO(
+                memberPackage != null ? memberPackage.getId() : null,
+                memberPackage != null ? memberPackage.getId() : null,
+                saved.getPackageEntity() != null ? saved.getPackageEntity().getId() : null,
+                memberPackage != null ? memberPackage.getStartDate() : null,
+                memberPackage != null ? memberPackage.getEndDate() : null,
+                memberPackage != null ? memberPackage.getSessionsRemaining() : null,
+                memberPackage != null ? memberPackage.getStatus() : null,
+                saved.getId(),
+                saved.getTransactionCode()
+        );
+    }
+
+    private Transaction executePurchaseTransaction(
+            TransactionCreateRequestDTO request
+    ) {
 
     User member = getCurrentUser();
 
@@ -134,11 +161,8 @@ public TransactionResponseDTO createTransaction(
         transaction.setMemberPackage(null);
     }
 
-    Transaction saved =
-            transactionRepository.save(transaction);
-
-    return mapToResponse(saved);
-}
+    return transactionRepository.save(transaction);
+    }
 
     @Override
     @Transactional

@@ -91,8 +91,6 @@ public class SecurityConfig {
                                 "/classes/**",
                                 "/class-bookings",
                                 "/class-bookings/**",
-                                "/pt-bookings",
-                                "/pt-bookings/**",
                                 "/reviews",
                                 "/reviews/**",
                                 "/notifications",

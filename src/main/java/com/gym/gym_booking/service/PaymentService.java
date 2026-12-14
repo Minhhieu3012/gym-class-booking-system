@@ -1,5 +1,6 @@
 package com.gym.gym_booking.service;
 
+import com.gym.gym_booking.dto.member_package.MemberPackagePurchaseResponseDTO;
 import com.gym.gym_booking.dto.transaction.TransactionCreateRequestDTO;
 import com.gym.gym_booking.dto.transaction.TransactionResponseDTO;
 import com.gym.gym_booking.enums.TransactionStatus;
@@ -9,6 +10,10 @@ import org.springframework.data.domain.Pageable;
 public interface PaymentService {
 
     TransactionResponseDTO createTransaction(
+            TransactionCreateRequestDTO request
+    );
+
+    MemberPackagePurchaseResponseDTO purchaseMemberPackage(
             TransactionCreateRequestDTO request
     );
 

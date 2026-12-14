@@ -1,6 +1,7 @@
 import "./style.css";
+import { clearAuthAndRedirect } from "./core/api";
 import { initRouter, navigate } from "./core/router";
-import { initNotification } from "./components/notification-popover";
+import { authService } from "./services/auth.service";
 import { showToast } from "./utils/toast";
 
 // Ghi đè window.alert toàn cục bằng popup Toast hiện đại
@@ -48,15 +49,11 @@ document.body.addEventListener("click", async (event: MouseEvent) => {
   event.preventDefault();
 
   try {
-    const { authService } = await import("./services/auth.service");
     await authService.logout();
   } catch (error) {
     console.error("Lỗi đăng xuất:", error);
-    const { clearAuthAndRedirect } = await import("./core/api");
     clearAuthAndRedirect();
   }
 });
 
 initRouter();
-
-initNotification();

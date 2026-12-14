@@ -1,5 +1,6 @@
 package com.gym.gym_booking.dto.class_type;
 
+import com.fasterxml.jackson.annotation.JsonAlias;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
@@ -16,6 +17,7 @@ public class ClassTypeRequestDTO {
     private String description;
 
     @NotNull(message = "Active status is required")
+    @JsonAlias("isActive")
     private Boolean active;
 
     public String getName() {

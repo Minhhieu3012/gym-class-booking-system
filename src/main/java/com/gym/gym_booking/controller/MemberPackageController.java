@@ -1,12 +1,17 @@
 package com.gym.gym_booking.controller;
 
+import com.gym.gym_booking.dto.member_package.MemberPackagePurchaseResponseDTO;
 import com.gym.gym_booking.dto.member_package.MemberPackageResponseDTO;
+import com.gym.gym_booking.dto.transaction.TransactionCreateRequestDTO;
 import com.gym.gym_booking.enums.MemberPackageStatus;
 import com.gym.gym_booking.service.MemberPackageService;
+import com.gym.gym_booking.service.PaymentService;
+import jakarta.validation.Valid;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.web.PageableDefault;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
@@ -16,11 +21,24 @@ import org.springframework.web.bind.annotation.*;
 public class MemberPackageController {
 
     private final MemberPackageService memberPackageService;
+    private final PaymentService paymentService;
 
     public MemberPackageController(
-            MemberPackageService memberPackageService
+            MemberPackageService memberPackageService,
+            PaymentService paymentService
     ) {
         this.memberPackageService = memberPackageService;
+        this.paymentService = paymentService;
+    }
+
+    @PostMapping
+    @PreAuthorize("hasRole('MEMBER')")
+    public ResponseEntity<MemberPackagePurchaseResponseDTO> buyPackage(
+            @Valid @RequestBody TransactionCreateRequestDTO request
+    ) {
+        return ResponseEntity
+                .status(HttpStatus.CREATED)
+                .body(paymentService.purchaseMemberPackage(request));
     }
 
     @GetMapping("/me")

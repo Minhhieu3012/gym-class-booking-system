@@ -111,6 +111,13 @@ public class PTBookingServiceImpl implements PTBookingService {
 
         User trainer = slot.getTrainer();
 
+        if (request.getTrainerId() != null
+                && !trainer.getId().equals(request.getTrainerId())) {
+            throw new RuntimeException(
+                    "Time slot does not belong to the specified trainer"
+            );
+        }
+
         if (trainer.getRole() != UserRole.TRAINER
                 || trainer.getStatus() != UserStatus.ACTIVE) {
             throw new RuntimeException(

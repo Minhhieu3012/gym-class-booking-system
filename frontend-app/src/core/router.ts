@@ -2,40 +2,46 @@
 import { isAuthenticated, hasRole, getStoredUser } from "./api";
 import type { UserRole } from "../models/auth";
 
-import * as MemberSchedulePage from "../pages/member/schedule";
-import * as LoginPage from "../pages/auth/login";
-import * as RegisterPage from "../pages/auth/register";
-import * as RegisterTrainerPage from "../pages/auth/register-trainer";
-import * as ForgotPasswordPage from "../pages/auth/forgot-password";
-import * as ResetPasswordPage from "../pages/auth/reset-password";
-import * as LandingPage from "../pages/public/landing";
-import * as ProfilePage from "../pages/public/profile";
-import * as ChangePasswordPage from "../pages/public/change-password";
-import * as RoomsPage from "../pages/admin/rooms";
-import * as ClassSchedulePage from "../pages/admin/classes";
-import * as ClassTypesPage from "../pages/admin/class-types";
-import * as PackagesPage from "../pages/admin/packages";
-import * as DashboardPage from "../pages/admin/dashboard";
-import * as UsersPage from "../pages/admin/users";
-import * as TrainersPage from "../pages/admin/trainers";
-import * as ReviewsPage from "../pages/admin/reviews";
-import * as TransactionsPage from "../pages/admin/transactions";
-import * as MemberPackagesPage from "../pages/member/packages";
-import * as MemberClassesPage from "../pages/member/class-list";
-import * as MemberPTBookingPage from "../pages/member/pt-booking";
-import * as MemberMyBookingsPage from "../pages/member/my-bookings";
-import * as ChatPage from "../pages/member/chat";
-import * as TrainerPTRequestsPage from "../pages/trainer/pt-requests";
-import * as TrainerTimeSlotsPage from "../pages/trainer/time-slots";
-import * as TrainerAttendancePage from "../pages/trainer/attendance";
-import * as TrainerProgressNotesPage from "../pages/trainer/progress-notes";
+// Lazy page loaders — route-level code splitting
+const loadMemberSchedulePage = () => import("../pages/member/schedule");
+const loadLoginPage = () => import("../pages/auth/login");
+const loadRegisterPage = () => import("../pages/auth/register");
+const loadRegisterTrainerPage = () => import("../pages/auth/register-trainer");
+const loadForgotPasswordPage = () => import("../pages/auth/forgot-password");
+const loadResetPasswordPage = () => import("../pages/auth/reset-password");
+const loadLandingPage = () => import("../pages/public/landing");
+const loadProfilePage = () => import("../pages/public/profile");
+const loadChangePasswordPage = () => import("../pages/public/change-password");
+const loadRoomsPage = () => import("../pages/admin/rooms");
+const loadClassSchedulePage = () => import("../pages/admin/classes");
+const loadClassTypesPage = () => import("../pages/admin/class-types");
+const loadPackagesPage = () => import("../pages/admin/packages");
+const loadDashboardPage = () => import("../pages/admin/dashboard");
+const loadUsersPage = () => import("../pages/admin/users");
+const loadTrainersPage = () => import("../pages/admin/trainers");
+const loadReviewsPage = () => import("../pages/admin/reviews");
+const loadTransactionsPage = () => import("../pages/admin/transactions");
+const loadMemberPackagesPage = () => import("../pages/member/packages");
+const loadMemberClassesPage = () => import("../pages/member/class-list");
+const loadMemberPTBookingPage = () => import("../pages/member/pt-booking");
+const loadMemberMyBookingsPage = () => import("../pages/member/my-bookings");
+const loadChatPage = () => import("../pages/member/chat");
+const loadTrainerPTRequestsPage = () => import("../pages/trainer/pt-requests");
+const loadTrainerTimeSlotsPage = () => import("../pages/trainer/time-slots");
+const loadTrainerAttendancePage = () => import("../pages/trainer/attendance");
+const loadTrainerProgressNotesPage = () =>
+  import("../pages/trainer/progress-notes");
 import { initNotification } from "../components/notification-popover";
 
 // Types
+export interface PageModule {
+  render: () => string | Promise<string>;
+  init?: () => void | Promise<void>;
+}
+
 export interface Route {
   path: string;
-  view: () => string | Promise<string>;
-  init?: () => void | Promise<void>;
+  load: () => Promise<PageModule>;
   requiresAuth: boolean;
   roles?: UserRole[];
 }
@@ -45,417 +51,359 @@ const routes: Route[] = [
   {
     path: "/forgot-password",
     requiresAuth: false,
-    view: ForgotPasswordPage.render,
-    init: ForgotPasswordPage.init,
+    load: loadForgotPasswordPage,
   },
   {
     path: "/reset-password",
     requiresAuth: false,
-    view: ResetPasswordPage.render,
-    init: ResetPasswordPage.init,
+    load: loadResetPasswordPage,
   },
   {
     path: "/",
     requiresAuth: false,
-    view: LandingPage.render,
-    init: LandingPage.init,
+    load: loadLandingPage,
   },
   {
     path: "/login",
     requiresAuth: false,
-    view: LoginPage.render,
-    init: LoginPage.init,
+    load: loadLoginPage,
   },
   {
     path: "/auth/login.html",
     requiresAuth: false,
-    view: LoginPage.render,
-    init: LoginPage.init,
+    load: loadLoginPage,
   },
   {
     path: "/auth/login",
     requiresAuth: false,
-    view: LoginPage.render,
-    init: LoginPage.init,
+    load: loadLoginPage,
   },
   {
     path: "/register",
     requiresAuth: false,
-    view: RegisterPage.render,
-    init: RegisterPage.init,
+    load: loadRegisterPage,
   },
   {
     path: "/auth/register",
     requiresAuth: false,
-    view: RegisterPage.render,
-    init: RegisterPage.init,
+    load: loadRegisterPage,
   },
   {
     path: "/auth/register.html",
     requiresAuth: false,
-    view: RegisterPage.render,
-    init: RegisterPage.init,
+    load: loadRegisterPage,
   },
   {
     path: "/register-trainer",
     requiresAuth: false,
-    view: RegisterTrainerPage.render,
-    init: RegisterTrainerPage.init,
+    load: loadRegisterTrainerPage,
   },
   {
     path: "/profile",
     requiresAuth: true,
-    view: ProfilePage.render,
-    init: ProfilePage.init,
+    load: loadProfilePage,
   },
   {
     path: "/profile.html",
     requiresAuth: true,
-    view: ProfilePage.render,
-    init: ProfilePage.init,
+    load: loadProfilePage,
   },
   {
     path: "/public/profile.html",
     requiresAuth: true,
-    view: ProfilePage.render,
-    init: ProfilePage.init,
+    load: loadProfilePage,
   },
   {
     path: "/change-password",
     requiresAuth: true,
-    view: ChangePasswordPage.render,
-    init: ChangePasswordPage.init,
+    load: loadChangePasswordPage,
   },
   {
     path: "/member/packages",
     requiresAuth: true,
     roles: ["MEMBER", "ADMIN"],
-    view: MemberPackagesPage.render,
-    init: MemberPackagesPage.init,
+    load: loadMemberPackagesPage,
   },
   {
     path: "/member/packages.html",
     requiresAuth: true,
     roles: ["MEMBER", "ADMIN"],
-    view: MemberPackagesPage.render,
-    init: MemberPackagesPage.init,
+    load: loadMemberPackagesPage,
   },
   {
     path: "/member/classes",
     requiresAuth: true,
     roles: ["MEMBER", "ADMIN"],
-    view: MemberClassesPage.render,
-    init: MemberClassesPage.init,
+    load: loadMemberClassesPage,
   },
   {
     path: "/member/classes.html",
     requiresAuth: true,
     roles: ["MEMBER", "ADMIN"],
-    view: MemberClassesPage.render,
-    init: MemberClassesPage.init,
+    load: loadMemberClassesPage,
   },
   {
     path: "/member/class-list",
     requiresAuth: true,
     roles: ["MEMBER", "ADMIN"],
-    view: MemberClassesPage.render,
-    init: MemberClassesPage.init,
+    load: loadMemberClassesPage,
   },
   {
     path: "/member/class-list.html",
     requiresAuth: true,
     roles: ["MEMBER", "ADMIN"],
-    view: MemberClassesPage.render,
-    init: MemberClassesPage.init,
+    load: loadMemberClassesPage,
   },
   {
     path: "/member/pt-booking",
     requiresAuth: true,
     roles: ["MEMBER", "ADMIN"],
-    view: MemberPTBookingPage.render,
-    init: MemberPTBookingPage.init,
+    load: loadMemberPTBookingPage,
   },
   {
     path: "/member/pt-booking.html",
     requiresAuth: true,
     roles: ["MEMBER", "ADMIN"],
-    view: MemberPTBookingPage.render,
-    init: MemberPTBookingPage.init,
+    load: loadMemberPTBookingPage,
   },
   {
     path: "/member/my-bookings",
     requiresAuth: true,
     roles: ["MEMBER", "ADMIN"],
-    view: MemberMyBookingsPage.render,
-    init: MemberMyBookingsPage.init,
+    load: loadMemberMyBookingsPage,
   },
   {
     path: "/member/my-bookings.html",
     requiresAuth: true,
     roles: ["MEMBER", "ADMIN"],
-    view: MemberMyBookingsPage.render,
-    init: MemberMyBookingsPage.init,
+    load: loadMemberMyBookingsPage,
   },
   {
     path: "/my-bookings.html",
     requiresAuth: true,
     roles: ["MEMBER", "ADMIN"],
-    view: MemberMyBookingsPage.render,
-    init: MemberMyBookingsPage.init,
+    load: loadMemberMyBookingsPage,
   },
   {
     path: "/member/schedule",
     requiresAuth: true,
     roles: ["MEMBER", "ADMIN"],
-    view: MemberSchedulePage.render,
-    init: MemberSchedulePage.init,
+    load: loadMemberSchedulePage,
   },
   {
     path: "/member/schedule.html",
     requiresAuth: true,
     roles: ["MEMBER", "ADMIN"],
-    view: MemberSchedulePage.render,
-    init: MemberSchedulePage.init,
+    load: loadMemberSchedulePage,
   },
   {
     path: "/member/chat",
     requiresAuth: true,
     roles: ["MEMBER", "ADMIN", "TRAINER"],
-    view: ChatPage.render,
-    init: ChatPage.init,
+    load: loadChatPage,
   },
   {
     path: "/member/chat.html",
     requiresAuth: true,
     roles: ["MEMBER", "ADMIN", "TRAINER"],
-    view: ChatPage.render,
-    init: ChatPage.init,
+    load: loadChatPage,
   },
   {
     path: "/trainer/pt-requests",
     requiresAuth: true,
     roles: ["TRAINER"],
-    view: TrainerPTRequestsPage.render,
-    init: TrainerPTRequestsPage.init,
+    load: loadTrainerPTRequestsPage,
   },
   {
     path: "/trainer/pt-requests.html",
     requiresAuth: true,
     roles: ["TRAINER"],
-    view: TrainerPTRequestsPage.render,
-    init: TrainerPTRequestsPage.init,
+    load: loadTrainerPTRequestsPage,
   },
   {
     path: "/trainer",
     requiresAuth: true,
     roles: ["TRAINER"],
-    view: TrainerTimeSlotsPage.render,
-    init: TrainerTimeSlotsPage.init,
+    load: loadTrainerTimeSlotsPage,
   },
   {
     path: "/trainer/dashboard",
     requiresAuth: true,
     roles: ["TRAINER"],
-    view: TrainerTimeSlotsPage.render,
-    init: TrainerTimeSlotsPage.init,
+    load: loadTrainerTimeSlotsPage,
   },
   {
     path: "/trainer/dashboard.html",
     requiresAuth: true,
     roles: ["TRAINER"],
-    view: TrainerTimeSlotsPage.render,
-    init: TrainerTimeSlotsPage.init,
+    load: loadTrainerTimeSlotsPage,
   },
   {
     path: "/trainer/time-slots",
     requiresAuth: true,
     roles: ["TRAINER"],
-    view: TrainerTimeSlotsPage.render,
-    init: TrainerTimeSlotsPage.init,
+    load: loadTrainerTimeSlotsPage,
   },
   {
     path: "/trainer/time-slots.html",
     requiresAuth: true,
     roles: ["TRAINER"],
-    view: TrainerTimeSlotsPage.render,
-    init: TrainerTimeSlotsPage.init,
+    load: loadTrainerTimeSlotsPage,
   },
   {
     path: "/trainer/attendance",
     requiresAuth: true,
     roles: ["TRAINER"],
-    view: TrainerAttendancePage.render,
-    init: TrainerAttendancePage.init,
+    load: loadTrainerAttendancePage,
   },
   {
     path: "/trainer/attendance.html",
     requiresAuth: true,
     roles: ["TRAINER"],
-    view: TrainerAttendancePage.render,
-    init: TrainerAttendancePage.init,
+    load: loadTrainerAttendancePage,
   },
   {
     path: "/attendance.html",
     requiresAuth: true,
     roles: ["TRAINER"],
-    view: TrainerAttendancePage.render,
-    init: TrainerAttendancePage.init,
+    load: loadTrainerAttendancePage,
   },
   {
     path: "/trainer/progress-notes",
     requiresAuth: true,
     roles: ["TRAINER"],
-    view: TrainerProgressNotesPage.render,
-    init: TrainerProgressNotesPage.init,
+    load: loadTrainerProgressNotesPage,
   },
   {
     path: "/trainer/progress-notes.html",
     requiresAuth: true,
     roles: ["TRAINER"],
-    view: TrainerProgressNotesPage.render,
-    init: TrainerProgressNotesPage.init,
+    load: loadTrainerProgressNotesPage,
   },
   {
     path: "/progress-notes.html",
     requiresAuth: true,
     roles: ["TRAINER"],
-    view: TrainerProgressNotesPage.render,
-    init: TrainerProgressNotesPage.init,
+    load: loadTrainerProgressNotesPage,
   },
   {
     path: "/trainer/chat",
     requiresAuth: true,
     roles: ["TRAINER"],
-    view: ChatPage.render,
-    init: ChatPage.init,
+    load: loadChatPage,
   },
   {
     path: "/trainer/chat.html",
     requiresAuth: true,
     roles: ["TRAINER"],
-    view: ChatPage.render,
-    init: ChatPage.init,
+    load: loadChatPage,
   },
   {
     path: "/admin/dashboard",
     requiresAuth: true,
     roles: ["ADMIN"],
-    view: DashboardPage.render,
-    init: DashboardPage.init,
+    load: loadDashboardPage,
   },
   {
     path: "/admin/dashboard.html",
     requiresAuth: true,
     roles: ["ADMIN"],
-    view: DashboardPage.render,
-    init: DashboardPage.init,
+    load: loadDashboardPage,
   },
   {
     path: "/admin/users",
     requiresAuth: true,
     roles: ["ADMIN"],
-    view: UsersPage.render,
-    init: UsersPage.init,
+    load: loadUsersPage,
   },
   {
     path: "/admin/users.html",
     requiresAuth: true,
     roles: ["ADMIN"],
-    view: UsersPage.render,
-    init: UsersPage.init,
+    load: loadUsersPage,
   },
   {
     path: "/admin/trainers",
     requiresAuth: true,
     roles: ["ADMIN"],
-    view: TrainersPage.render,
-    init: TrainersPage.init,
+    load: loadTrainersPage,
   },
   {
     path: "/admin/trainers.html",
     requiresAuth: true,
     roles: ["ADMIN"],
-    view: TrainersPage.render,
-    init: TrainersPage.init,
+    load: loadTrainersPage,
   },
   {
     path: "/admin/reviews",
     requiresAuth: true,
     roles: ["ADMIN"],
-    view: ReviewsPage.render,
-    init: ReviewsPage.init,
+    load: loadReviewsPage,
   },
   {
     path: "/admin/reviews.html",
     requiresAuth: true,
     roles: ["ADMIN"],
-    view: ReviewsPage.render,
-    init: ReviewsPage.init,
+    load: loadReviewsPage,
   },
   {
     path: "/admin/rooms",
     requiresAuth: true,
     roles: ["ADMIN"],
-    view: RoomsPage.render,
-    init: RoomsPage.init,
+    load: loadRoomsPage,
   },
   {
     path: "/admin/rooms.html",
     requiresAuth: true,
     roles: ["ADMIN"],
-    view: RoomsPage.render,
-    init: RoomsPage.init,
+    load: loadRoomsPage,
   },
   {
     path: "/admin/class-types",
     requiresAuth: true,
     roles: ["ADMIN"],
-    view: ClassTypesPage.render,
-    init: ClassTypesPage.init,
+    load: loadClassTypesPage,
   },
   {
     path: "/admin/class-types.html",
     requiresAuth: true,
     roles: ["ADMIN"],
-    view: ClassTypesPage.render,
-    init: ClassTypesPage.init,
+    load: loadClassTypesPage,
   },
   {
     path: "/admin/classes",
     requiresAuth: true,
     roles: ["ADMIN"],
-    view: ClassSchedulePage.render,
-    init: ClassSchedulePage.init,
+    load: loadClassSchedulePage,
   },
   {
     path: "/admin/packages",
     requiresAuth: true,
     roles: ["ADMIN"],
-    view: PackagesPage.render,
-    init: PackagesPage.init,
+    load: loadPackagesPage,
   },
   {
     path: "/admin/packages.html",
     requiresAuth: true,
     roles: ["ADMIN"],
-    view: PackagesPage.render,
-    init: PackagesPage.init,
+    load: loadPackagesPage,
   },
   {
     path: "/admin/transactions",
     requiresAuth: true,
     roles: ["ADMIN"],
-    view: TransactionsPage.render,
-    init: TransactionsPage.init,
+    load: loadTransactionsPage,
   },
   {
     path: "/admin/transactions.html",
     requiresAuth: true,
     roles: ["ADMIN"],
-    view: TransactionsPage.render,
-    init: TransactionsPage.init,
+    load: loadTransactionsPage,
   },
 ];
+
+// Monotonic navigation counter to prevent stale async route chunks from overwriting newer navigations
+let navigationVersion = 0;
 
 // 404 view
 function view404(): string {
@@ -465,6 +413,23 @@ function view404(): string {
       <p class="fs-5 text-neutral mb-4">Không tìm thấy trang bạn yêu cầu.</p>
       <a href="/" data-link class="btn-brand">Về trang chủ</a>
     </section>`;
+}
+
+// Route chunk load error fallback view
+function renderLoadError(appRoot: HTMLDivElement): void {
+  applyTheme("");
+  appRoot.innerHTML = `
+    <section class="container py-5 text-center">
+      <h2 class="fw-bold mb-3" style="color:var(--color-primary)">Không thể tải trang</h2>
+      <p class="fs-6 text-neutral mb-4">Đã xảy ra lỗi khi tải nội dung. Vui lòng kiểm tra kết nối mạng và thử lại.</p>
+      <div class="d-flex justify-content-center gap-2">
+        <button type="button" id="btn-route-reload" class="btn-brand">Tải lại trang</button>
+        <a href="/" data-link class="btn-brand-outline">Về trang chủ</a>
+      </div>
+    </section>`;
+  appRoot
+    .querySelector<HTMLButtonElement>("#btn-route-reload")
+    ?.addEventListener("click", () => window.location.reload());
 }
 
 export function checkAdminRouteGuard(
@@ -523,6 +488,7 @@ export function navigate(path: string): void {
 
 // Core route matching & rendering
 async function handleRoute(): Promise<void> {
+  const navId = ++navigationVersion;
   const pathname = window.location.pathname;
 
   // --- Chặn ngay các trang /admin/ nếu không phải ADMIN ---
@@ -538,14 +504,12 @@ async function handleRoute(): Promise<void> {
   const appRoot = document.querySelector<HTMLDivElement>("#app");
   if (!appRoot) return;
 
-  // Áp theme trước khi render
-  applyTheme(pathname);
-
   // Tìm route khớp
   const route = routes.find((r) => r.path === pathname);
 
   // --- 404 ---
   if (!route) {
+    applyTheme("");
     appRoot.innerHTML = view404();
     return;
   }
@@ -580,8 +544,34 @@ async function handleRoute(): Promise<void> {
     }
   }
 
+  // --- Lazy load route module ---
+  let pageModule: PageModule;
+  try {
+    pageModule = await route.load();
+  } catch (error) {
+    console.error(`Lỗi tải trang "${pathname}":`, error);
+    if (navId !== navigationVersion) return;
+    renderLoadError(appRoot);
+    return;
+  }
+
+  if (navId !== navigationVersion) return;
+
   // --- Render ---
-  appRoot.innerHTML = await route.view();
+  let html: string;
+  try {
+    html = await pageModule.render();
+  } catch (error) {
+    console.error(`Lỗi hiển thị trang "${pathname}":`, error);
+    if (navId !== navigationVersion) return;
+    renderLoadError(appRoot);
+    return;
+  }
+
+  if (navId !== navigationVersion) return;
+
+  applyTheme(pathname);
+  appRoot.innerHTML = html;
 
   // --- Dynamic Scripts: Kích hoạt thẻ script nhúng trong HTML (nếu có) ---
   const scripts = appRoot.querySelectorAll<HTMLScriptElement>("script");
@@ -598,13 +588,18 @@ async function handleRoute(): Promise<void> {
     oldScript.parentNode?.replaceChild(newScript, oldScript);
   });
 
-  // --- Init (gắn event, khởi tạo component sau khi DOM sẵn) ---
-  if (route.init) {
-    await route.init();
-  }
-
-  // Khởi tạo notification bell & popover nếu trang có header chứa notification
+  // Khởi tạo notification bell & popover ngay sau khi mount DOM
   initNotification();
+
+  // --- Init (gắn event, khởi tạo component sau khi DOM sẵn) ---
+  if (pageModule.init) {
+    try {
+      await pageModule.init();
+    } catch (error) {
+      console.error(`Lỗi khởi tạo trang "${pathname}":`, error);
+    }
+    if (navId !== navigationVersion) return;
+  }
 }
 
 export function initRouter(): void {

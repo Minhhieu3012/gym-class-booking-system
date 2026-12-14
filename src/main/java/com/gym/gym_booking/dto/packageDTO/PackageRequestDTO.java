@@ -1,5 +1,6 @@
 package com.gym.gym_booking.dto.packageDTO;
 
+import com.fasterxml.jackson.annotation.JsonAlias;
 import jakarta.validation.constraints.*;
 import lombok.Getter;
 import lombok.Setter;
@@ -29,5 +30,6 @@ public class PackageRequestDTO {
     private Integer durationDays;
 
     @NotNull
+    @JsonAlias("isActive")
     private Boolean active;
 }

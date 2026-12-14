@@ -176,7 +176,7 @@ public class PTBookingController {
         );
     }
 
-    @PatchMapping("/{id}/approve")
+    @PatchMapping({"/{id}/approve", "/{id}/confirm"})
     @PreAuthorize("hasRole('TRAINER')")
     public ResponseEntity<PTBookingResponseDTO> approveBooking(
             @PathVariable Long id

@@ -1,5 +1,3 @@
-@import "./trainer-nav.css";
-
 .trainer-pt-requests-page {
   font-family: var(--font-primary, system-ui, -apple-system, sans-serif);
   background-color: var(--color-surface-alt, #f8f9fa);
