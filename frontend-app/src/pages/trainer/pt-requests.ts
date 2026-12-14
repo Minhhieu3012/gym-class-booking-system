@@ -1,47 +1,13 @@
 import template from "./pt-requests.html?raw";
 import "./pt-requests.css";
 import { bookingService } from "../../services/booking.service";
-import type { PTBooking } from "../../models/booking";
-import { getStoredUser } from "../../core/api";
+import { formatSessionRange } from "../../utils/date-time";
 import { showToast as showGlobalToast, translateErrorMessage } from "../../utils/toast";
 
 // Khai báo kiểu Bootstrap toàn cục
 declare const bootstrap: {
   Toast: new (el: Element, options?: unknown) => { show(): void; hide(): void };
 };
-
-/**
- * Định dạng khoảng thời gian và ngày
- */
-function formatDateTime(
-  startStr?: string,
-  endStr?: string,
-): { time: string; date: string } {
-  if (!startStr) return { time: "—", date: "—" };
-  try {
-    const start = new Date(startStr);
-    const startH = String(start.getHours()).padStart(2, "0");
-    const startM = String(start.getMinutes()).padStart(2, "0");
-    const d = String(start.getDate()).padStart(2, "0");
-    const m = String(start.getMonth() + 1).padStart(2, "0");
-    const y = start.getFullYear();
-
-    let endPart = "";
-    if (endStr) {
-      const end = new Date(endStr);
-      const endH = String(end.getHours()).padStart(2, "0");
-      const endM = String(end.getMinutes()).padStart(2, "0");
-      endPart = ` - ${endH}:${endM}`;
-    }
-
-    return {
-      time: `${startH}:${startM}${endPart}`,
-      date: `${d}/${m}/${y}`,
-    };
-  } catch {
-    return { time: startStr, date: "" };
-  }
-}
 
 /**
  * Xử lý chuỗi chống XSS
@@ -125,13 +91,7 @@ export async function loadPTRequests(): Promise<void> {
   `;
 
   try {
-    const response = await bookingService.getPTRequestsForTrainer();
-    const allRequests: PTBooking[] = Array.isArray(response)
-      ? response
-      : (response?.content ?? []);
-
-    // Lọc chỉ hiển thị các request có status là PENDING theo yêu cầu đề bài
-    const pendingRequests = allRequests.filter((r) => r.status === "PENDING");
+    const pendingRequests = await bookingService.getAllPTRequestsForTrainer({ status: "PENDING" });
 
     if (countBadge) {
       countBadge.textContent = String(pendingRequests.length);
@@ -154,22 +114,6 @@ export async function loadPTRequests(): Promise<void> {
       return;
     }
 
-    // Pre-fetch danh sách time slot của trainer để luôn hiển thị đúng khung giờ yêu cầu
-    const slotMap = new Map<number, { startTime: string; endTime: string }>();
-    try {
-      const user = getStoredUser();
-      if (user?.id) {
-        const slots = await bookingService.getTrainerTimeSlots(user.id);
-        slots.forEach((s) => {
-          if (s.id) {
-            slotMap.set(s.id, { startTime: s.startTime, endTime: s.endTime });
-          }
-        });
-      }
-    } catch (e) {
-      console.warn("Could not prefetch trainer time slots:", e);
-    }
-
     container.innerHTML = pendingRequests
       .map((req) => {
         const memberName =
@@ -178,23 +122,9 @@ export async function loadPTRequests(): Promise<void> {
             ?.fullName ||
           (req.memberId ? `Học viên #${req.memberId}` : `Học viên #${req.id}`);
 
-        const slotFallback = req.trainerTimeSlotId
-          ? slotMap.get(req.trainerTimeSlotId)
-          : undefined;
-
-        const startTime =
-          (req as any).startTime ||
-          req.timeSlot?.startTime ||
-          req.trainerTimeSlot?.startTime ||
-          slotFallback?.startTime;
-
-        const endTime =
-          (req as any).endTime ||
-          req.timeSlot?.endTime ||
-          req.trainerTimeSlot?.endTime ||
-          slotFallback?.endTime;
-
-        const timeData = formatDateTime(startTime, endTime);
+        const startTime = req.startTime ?? req.timeSlot?.startTime ?? req.trainerTimeSlot?.startTime;
+        const endTime = req.endTime ?? req.timeSlot?.endTime ?? req.trainerTimeSlot?.endTime;
+        const timeData = formatSessionRange(startTime, endTime);
         const memberCode = `MÃ HV: #HV-${String(req.memberId || req.id).padStart(4, "0")}`;
 
         return `

@@ -7,6 +7,7 @@ export interface Review {
   rating: number;
   comment: string;
   hidden: boolean;
+  demo?: boolean;
   isHidden?: boolean;
   createdAt: string;
   classBookingId?: number | null;

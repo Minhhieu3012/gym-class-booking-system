@@ -3,6 +3,7 @@ import "./attendance.css";
 import { bookingService } from "../../services/booking.service";
 import interactionService from "../../services/interaction.service";
 import { initNotification } from "../../components/notification-popover";
+import { formatSessionRange } from "../../utils/date-time";
 import { showToast as showGlobalToast, translateErrorMessage } from "../../utils/toast";
 
 // Khai báo kiểu Bootstrap toàn cục
@@ -311,24 +312,12 @@ export async function init(): Promise<void> {
   attachEvents();
 
   try {
-    const ptResponse = await bookingService.getPTRequestsForTrainer();
-    const ptList = Array.isArray(ptResponse) ? ptResponse : (ptResponse?.content ?? []);
+    const ptList = await bookingService.getAllPTRequestsForTrainer();
 
     const bookings: AttendanceBookingItem[] = ptList.map((pt) => {
-      const startTime = pt.timeSlot?.startTime || pt.trainerTimeSlot?.startTime;
-      const endTime = pt.timeSlot?.endTime || pt.trainerTimeSlot?.endTime;
-      let timeFormatted = "Theo thỏa thuận";
-      if (startTime) {
-        const start = new Date(startTime);
-        const sH = String(start.getHours()).padStart(2, "0");
-        const sM = String(start.getMinutes()).padStart(2, "0");
-        let ePart = "";
-        if (endTime) {
-          const end = new Date(endTime);
-          ePart = ` - ${String(end.getHours()).padStart(2, "0")}:${String(end.getMinutes()).padStart(2, "0")}`;
-        }
-        timeFormatted = `${sH}:${sM}${ePart}`;
-      }
+      const startTime = pt.startTime ?? pt.timeSlot?.startTime ?? pt.trainerTimeSlot?.startTime;
+      const endTime = pt.endTime ?? pt.timeSlot?.endTime ?? pt.trainerTimeSlot?.endTime;
+      const session = formatSessionRange(startTime, endTime);
 
       return {
         id: pt.id,
@@ -337,8 +326,8 @@ export async function init(): Promise<void> {
         memberEmail: pt.memberEmail,
         memberPhone: pt.memberPhone,
         sessionTitle: pt.sessionNote || "Buổi tập cá nhân 1-1",
-        time: timeFormatted,
-        roomOrLocation: pt.location || "Khu vực tập luyện PT",
+        time: session.time === "—" ? "—" : `${session.date} · ${session.time}`,
+        roomOrLocation: "Khu vực tập luyện PT",
         attendanceStatus: pt.attendanceStatus || "NOT_MARKED",
         isMarked: pt.attendanceStatus === "PRESENT" || pt.attendanceStatus === "ABSENT",
       };

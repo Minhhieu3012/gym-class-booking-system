@@ -326,7 +326,7 @@ async function loadLandingreview(): Promise<void> {
                 />
               </div>
               <h3 class="landing-testimonial-name">${memberName}</h3>
-              <p class="landing-testimonial-role">${role}</p>
+              <p class="landing-testimonial-role">${review.demo ? "Đánh giá mẫu" : role}</p>
               <div class="landing-testimonial-quote-wrap">
                 <p class="landing-testimonial-quote">
                   <span class="landing-testimonial-quote-mark">“</span>${comment}

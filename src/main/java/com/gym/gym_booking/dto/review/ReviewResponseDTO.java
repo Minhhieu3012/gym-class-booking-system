@@ -9,6 +9,7 @@ public class ReviewResponseDTO {
     private Integer rating;
     private String comment;
     private Boolean hidden;
+    private boolean demo;
     private LocalDateTime createdAt;
     private Long classBookingId;
     private Long ptBookingId;
@@ -57,6 +58,14 @@ public class ReviewResponseDTO {
 
     public void setHidden(Boolean hidden) {
         this.hidden = hidden;
+    }
+
+    public boolean isDemo() {
+        return demo;
+    }
+
+    public void setDemo(boolean demo) {
+        this.demo = demo;
     }
 
     public LocalDateTime getCreatedAt() {

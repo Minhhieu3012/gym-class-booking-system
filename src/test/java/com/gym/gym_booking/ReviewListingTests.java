@@ -1,6 +1,7 @@
 package com.gym.gym_booking;
 
 import com.gym.gym_booking.controller.ReviewController;
+import com.gym.gym_booking.entity.ClassBooking;
 import com.gym.gym_booking.entity.Review;
 import com.gym.gym_booking.entity.User;
 import com.gym.gym_booking.repository.ClassBookingRepository;
@@ -39,6 +40,7 @@ class ReviewListingTests {
         ReviewRepository reviews = mock(ReviewRepository.class);
         Review publicReview = review(1L, false);
         Review hiddenReview = review(2L, true);
+        hiddenReview.setClassBooking(new ClassBooking());
         when(reviews.findAllFiltered(eq(5), eq(false), any()))
                 .thenAnswer(request -> new PageImpl<>(List.of(publicReview), request.getArgument(2), 1));
         when(reviews.findAllFiltered(eq(5), eq(true), any()))
@@ -63,6 +65,7 @@ class ReviewListingTests {
                 .andExpect(jsonPath("$.totalElements").value(1))
                 .andExpect(jsonPath("$.content[0].id").value(1))
                 .andExpect(jsonPath("$.content[0].hidden").value(false))
+                .andExpect(jsonPath("$.content[0].demo").value(true))
                 .andExpect(jsonPath("$.content[0].rating").value(5))
                 .andExpect(jsonPath("$.content[0].comment").value("A pleasant class"))
                 .andExpect(jsonPath("$.content[0].memberName").value("Sample Member"))
@@ -77,6 +80,7 @@ class ReviewListingTests {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.content[0].id").value(2))
                 .andExpect(jsonPath("$.content[0].hidden").value(true))
+                .andExpect(jsonPath("$.content[0].demo").value(false))
                 .andExpect(jsonPath("$.content[0].memberEmail").value(MEMBER_EMAIL));
     }
 

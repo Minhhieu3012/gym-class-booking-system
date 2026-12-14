@@ -376,6 +376,7 @@ function renderTable(): void {
               </div>
               <div>
                 <div class="fw-semibold text-dark">${memberName}</div>
+                ${rev.demo ? '<span class="badge text-bg-secondary">Đánh giá mẫu</span>' : ""}
                 <div class="text-muted extra-small">${memberEmail}</div>
               </div>
             </div>

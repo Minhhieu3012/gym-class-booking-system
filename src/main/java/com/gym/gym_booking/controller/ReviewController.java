@@ -172,6 +172,7 @@ public class ReviewController {
         dto.setCreatedAt(review.getCreatedAt());
         dto.setClassBookingId(review.getClassBooking() != null ? review.getClassBooking().getId() : null);
         dto.setPtBookingId(review.getPtBooking() != null ? review.getPtBooking().getId() : null);
+        dto.setDemo(review.getClassBooking() == null && review.getPtBooking() == null);
         dto.setMemberName(memberName);
         if (includeMemberEmail) {
             dto.setMemberEmail(review.getMember() != null ? review.getMember().getEmail() : "");

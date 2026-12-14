@@ -2668,6 +2668,8 @@ GET /reviews
 Public
 ```
 
+Each review includes a boolean `demo` field. Reviews without a linked class or PT booking return `demo: true` and appear as sample reviews in the UI.
+
 ### Query Parameters
 
 ```text
@@ -2698,6 +2700,8 @@ GET /reviews/{id}
 ```text
 Public
 ```
+
+The response includes the same `demo` flag as the review list.
 
 ### Success
 

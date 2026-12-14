@@ -201,9 +201,20 @@ export class BookingService {
   ): Promise<PageResponse<PTBooking>> {
     const { data } = await apiClient.get<PageResponse<PTBooking>>(
       "/pt-bookings/trainer/me",
-      { params },
+      { params, paramsSerializer: { indexes: null } },
     );
     return data;
+  }
+
+  getAllPTRequestsForTrainer(
+    params: Omit<PTBookingQueryParams, "page"> = {},
+  ): Promise<PTBooking[]> {
+    return collectPages((page) => this.getPTRequestsForTrainer({
+      size: 50,
+      sort: ["bookedAt,desc", "id,desc"],
+      ...params,
+      page,
+    }));
   }
 
   async confirmPTBooking(id: number): Promise<PTBooking> {
