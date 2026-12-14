@@ -5,12 +5,12 @@ import { bookingService, BookingService } from "../../services/booking.service";
 
 import { trainerService } from "../../services/trainer.service";
 
-import type { TrainerTimeSlot } from "../../models/booking";
 import type { Trainer } from "../../models/trainer";
 
 import { navigate } from "../../core/router";
 
 import { renderNavbar, initNavbar } from "../../components/navbar";
+import { formatLocalDateTimeParam } from "../../utils/date-time";
 import { showToast, translateErrorMessage } from "../../utils/toast";
 
 // Khai báo kiểu Bootstrap toàn cục
@@ -25,6 +25,7 @@ let selectedTrainerId: number | null = null;
 let selectedTrainerName = "";
 let selectedTimeSlotId: number | null = null;
 let selectedTimeSlotText = "";
+let slotRequestVersion = 0;
 
 /**
  * Định dạng thời gian hiển thị cho time slot
@@ -259,6 +260,7 @@ export async function loadTimeSlots(trainerId: number): Promise<void> {
   );
 
   if (!step2Section || !wrapper || !emptyMsg) return;
+  const requestVersion = ++slotRequestVersion;
 
   // Hiển thị Step 2, ẩn Step 3 khi đổi Trainer
   step2Section.classList.remove("d-none");
@@ -280,21 +282,21 @@ export async function loadTimeSlots(trainerId: number): Promise<void> {
   step2Section.scrollIntoView({ behavior: "smooth", block: "start" });
 
   try {
-    const slotsResponse = await bookingService.getTrainerTimeSlots(trainerId);
-    const allSlots: TrainerTimeSlot[] = Array.isArray(slotsResponse)
-      ? slotsResponse
-      : ((slotsResponse as unknown as { content?: TrainerTimeSlot[] })
-          ?.content ?? []);
+    const allSlots = await bookingService.getAllTrainerTimeSlots(trainerId, {
+      status: "AVAILABLE",
+      from: formatLocalDateTimeParam(new Date()),
+      size: 50,
+      sort: "id,asc",
+    });
+    if (requestVersion !== slotRequestVersion || !wrapper.isConnected) return;
 
     if (loadingEl) loadingEl.classList.add("d-none");
 
     const now = new Date();
 
-    const availableFutureSlots = allSlots.filter((slot) => {
-      const isAvailable = slot.status === "AVAILABLE";
-      const isFuture = new Date(slot.startTime).getTime() > now.getTime();
-      return isAvailable && isFuture;
-    });
+    const availableFutureSlots = allSlots
+      .filter((slot) => slot.status === "AVAILABLE" && new Date(slot.startTime) > now)
+      .sort((a, b) => Date.parse(a.startTime) - Date.parse(b.startTime));
 
     if (availableFutureSlots.length === 0) {
       emptyMsg.textContent =
@@ -322,6 +324,7 @@ export async function loadTimeSlots(trainerId: number): Promise<void> {
       })
       .join("");
   } catch (error) {
+    if (requestVersion !== slotRequestVersion || !wrapper.isConnected) return;
     console.error("Lỗi khi tải khung giờ tập của HLV:", error);
     if (loadingEl) loadingEl.classList.add("d-none");
     emptyMsg.textContent =

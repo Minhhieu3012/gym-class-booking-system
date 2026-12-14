@@ -134,15 +134,15 @@ Detailed ERD, Data Dictionary, Use Case Specifications, Sequence Diagrams, Activ
 | Frontend           | TypeScript, HTML/CSS/Bootstrap             |
 | Build tool (FE)    | Vite (Vanilla TypeScript)                  |
 | Frontend Libraries | `@stomp/stompjs`, `sockjs-client`, `axios` |
-| Build & VCS        | Maven/Gradle, Git                          |
-| Deployment         | Docker                                     |
+| Build & VCS        | Maven, Git                                 |
+| Local development  | Docker Compose for PostgreSQL and optional frontend |
 
 ## Getting Started
 
 ### Prerequisites
 
 - **Java JDK 17+**
-- **Node.js 20+**
+- **Node.js 20.19+ (20.x) or 22.12+**, if running Vite locally
 - **npm**
 - **Git**
 - **Docker & Docker Compose** (recommended for PostgreSQL)
@@ -153,14 +153,16 @@ Detailed ERD, Data Dictionary, Use Case Specifications, Sequence Diagrams, Activ
 
 ```bash
 git clone https://github.com/Minhhieu3012/gym-class-booking-system.git
+cd gym-class-booking-system
 ```
 
 #### 2. Start PostgreSQL
 
-The project provides a Docker Compose configuration for the PostgreSQL database.
+Create the external volume that Compose uses, then start PostgreSQL. The volume name must match `docker-compose.yml`.
 
 ```bash
-docker compose up -d
+docker volume create gym-class-booking-system-dev-branch_postgres_data
+docker compose up -d postgres
 ```
 
 Check the running containers:
@@ -177,16 +179,16 @@ Open:
 src/main/resources/application.yaml
 ```
 
-Configure the PostgreSQL connection according to your local environment.
+The backend defaults already match Compose. From the host, connect to port `5433`. Override the datasource settings if using a different database.
 
 Example:
 
 ```yaml
 spring:
   datasource:
-    url: jdbc:postgresql://localhost:5432/gym_booking_db
+    url: jdbc:postgresql://localhost:5433/gym_booking_db
     username: postgres
-    password: your_password
+    password: postgres
 ```
 
 #### 4. Run the backend
@@ -217,26 +219,27 @@ The backend API will be available at:
 http://localhost:8080
 ```
 
-#### 5. Install frontend dependencies
+#### 5. Run the frontend
 
-Open a new terminal:
+Run Vite locally in a new terminal:
 
 ```bash
 cd frontend-app
-npm install
-```
-
-#### 6. Run the frontend
-
-```bash
+npm ci
 npm run dev
 ```
 
-The Vite development server will start at the URL displayed in the terminal, typically:
+Alternatively, run the frontend service from the repository root:
 
-```text
-http://localhost:5173
+```bash
+docker compose up -d frontend
 ```
+
+Both options normally serve the frontend at `http://localhost:5173` and use the backend at `http://localhost:8080`. Use one frontend option at a time.
+
+#### Demo data
+
+For a portfolio demo on a dedicated database, add `demo` to `SPRING_PROFILES_ACTIVE` before starting the backend. This adds sample testimonials from locked demo accounts. Reviews without a linked booking are labeled **Đánh giá mẫu** on the landing page and in review moderation, including samples retained from older databases. Use a fresh database without the `demo` profile for ordinary use without sample records.
 
 #### Password Recovery
 

@@ -1,5 +1,5 @@
 import { authService } from "../../services/auth.service";
-import { navigate } from "../../core/router";
+import { getPostLoginPath, navigate } from "../../core/router";
 import { showToast } from "../../utils/toast";
 import loginTemplate from "./login.html?raw";
 import "./login.css";
@@ -57,19 +57,7 @@ export function init(): void {
 
       // Redirect-back support: /login?redirect=/admin/dashboard.html
       const params = new URLSearchParams(window.location.search);
-      let redirectTo = params.get("redirect");
-      if (!redirectTo) {
-        if (loginRes.user?.role === "ADMIN") {
-          redirectTo = "/admin/dashboard.html";
-        } else if (loginRes.user?.role === "TRAINER") {
-          redirectTo = "/trainer/time-slots.html";
-        } else if (loginRes.user?.role === "MEMBER") {
-          redirectTo = "/member/class-list.html";
-        } else {
-          redirectTo = "/";
-        }
-      }
-      navigate(redirectTo);
+      navigate(getPostLoginPath(loginRes.user?.role, params.get("redirect")));
     } catch (error: unknown) {
       console.error("Lỗi đăng nhập:", error);
       let msg = authService.extractErrorMessage(error);

@@ -432,6 +432,43 @@ function renderLoadError(appRoot: HTMLDivElement): void {
     ?.addEventListener("click", () => window.location.reload());
 }
 
+const guestOnlyPaths = [
+  "/login",
+  "/auth/login",
+  "/auth/login.html",
+  "/register",
+  "/auth/register",
+  "/auth/register.html",
+  "/register-trainer",
+];
+
+const landingByRole: Record<UserRole, string> = {
+  ADMIN: "/admin/dashboard.html",
+  TRAINER: "/trainer/time-slots.html",
+  MEMBER: "/member/class-list.html",
+};
+
+export function getPostLoginPath(role: UserRole | undefined, redirect: string | null): string {
+  const fallback = role ? landingByRole[role] ?? "/" : "/";
+  if (!redirect?.startsWith("/")) return fallback;
+
+  try {
+    const target = new URL(redirect, window.location.origin);
+    if (target.origin !== window.location.origin || guestOnlyPaths.includes(target.pathname)) {
+      return fallback;
+    }
+
+    const route = routes.find((item) => item.path === target.pathname);
+    if (!route || (route.roles?.length && (!role || !route.roles.includes(role)))) {
+      return fallback;
+    }
+
+    return target.pathname + target.search + target.hash;
+  } catch {
+    return fallback;
+  }
+}
+
 export function checkAdminRouteGuard(
   pathname: string = window.location.pathname,
 ): boolean {
@@ -479,7 +516,8 @@ function applyTheme(path: string): void {
 
 // navigate — thay đổi URL không reload trang
 export function navigate(path: string): void {
-  if (!checkAdminRouteGuard(path) || !checkTrainerRouteGuard(path)) {
+  const pathname = new URL(path, window.location.href).pathname;
+  if (!checkAdminRouteGuard(pathname) || !checkTrainerRouteGuard(pathname)) {
     return;
   }
   window.history.pushState({}, "", path);
@@ -515,15 +553,6 @@ async function handleRoute(): Promise<void> {
   }
 
   // --- Chặn user đã đăng nhập vào /login hoặc /register ---
-  const guestOnlyPaths = [
-    "/login",
-    "/auth/login",
-    "/auth/login.html",
-    "/register",
-    "/auth/register",
-    "/auth/register.html",
-    "/register-trainer",
-  ];
   if (guestOnlyPaths.includes(pathname) && isAuthenticated()) {
     navigate("/");
     return;

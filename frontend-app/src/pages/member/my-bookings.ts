@@ -2,8 +2,8 @@ import template from "./my-bookings.html?raw";
 import "./my-bookings.css";
 import { bookingService } from "../../services/booking.service";
 import interactionService from "../../services/interaction.service";
-import type { ClassBooking, PTBooking } from "../../models/booking";
 import { renderNavbar, initNavbar } from "../../components/navbar";
+import { formatLocalDateTimeParam } from "../../utils/date-time";
 import { showToast as showGlobalToast, translateErrorMessage } from "../../utils/toast";
 
 // Khai báo kiểu Bootstrap toàn cục
@@ -31,19 +31,6 @@ let isRescheduling = false;
 let rescheduleFetchVersion = 0;
 
 const CANCEL_CUTOFF_MS = 24 * 60 * 60 * 1000;
-
-/**
- * Định dạng thời gian địa phương YYYY-MM-DDTHH:mm:ss (không có hậu tố Z, khớp LocalDateTime của Spring)
- */
-function formatLocalDateTimeParam(date: Date): string {
-  const y = date.getFullYear();
-  const m = String(date.getMonth() + 1).padStart(2, "0");
-  const d = String(date.getDate()).padStart(2, "0");
-  const hh = String(date.getHours()).padStart(2, "0");
-  const mm = String(date.getMinutes()).padStart(2, "0");
-  const ss = String(date.getSeconds()).padStart(2, "0");
-  return `${y}-${m}-${d}T${hh}:${mm}:${ss}`;
-}
 
 /**
  * Chuyển đổi chuỗi thời gian sang timestamp (ms), trả về null nếu không hợp lệ
@@ -357,10 +344,10 @@ export async function loadMyClassBookings(): Promise<void> {
   `;
 
   try {
-    const response = await bookingService.getMyClassBookings();
-    const bookings: ClassBooking[] = Array.isArray(response)
-      ? response
-      : (response?.content ?? []);
+    const bookings = await bookingService.getAllMyClassBookings({
+      size: 50,
+      sort: ["bookedAt,desc", "id,desc"],
+    });
 
     if (bookings.length === 0) {
       container.innerHTML = `
@@ -501,10 +488,10 @@ export async function loadMyPTBookings(): Promise<void> {
   `;
 
   try {
-    const response = await bookingService.getMyPTBookings();
-    const bookings: PTBooking[] = Array.isArray(response)
-      ? response
-      : (response?.content ?? []);
+    const bookings = await bookingService.getAllMyPTBookings({
+      size: 50,
+      sort: ["bookedAt,desc", "id,desc"],
+    });
 
     if (bookings.length === 0) {
       container.innerHTML = `

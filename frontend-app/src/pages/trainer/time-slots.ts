@@ -217,8 +217,8 @@ export async function loadTimeSlots(): Promise<void> {
   const container = document.querySelector<HTMLDivElement>("#time-slots-container");
   if (!container) return;
 
-  const currentUser = getStoredUser();
-  const trainerId = currentUser?.id ?? 5;
+  const trainerId = getStoredUser()?.id;
+  if (trainerId == null) return;
 
   container.innerHTML = `
     <div class="col-12 text-center py-5">
@@ -228,8 +228,10 @@ export async function loadTimeSlots(): Promise<void> {
   `;
 
   try {
-    const slots = await bookingService.getTrainerTimeSlots(trainerId);
-    cachedSlots = Array.isArray(slots) ? slots : [];
+    cachedSlots = await bookingService.getAllTrainerTimeSlots(trainerId, {
+      size: 50,
+      sort: "id,asc",
+    });
 
     // Sắp xếp slot theo thời gian bắt đầu
     cachedSlots.sort(

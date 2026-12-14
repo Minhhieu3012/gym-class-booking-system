@@ -56,7 +56,7 @@ export class BookingService {
   ): Promise<PageResponse<ClassBooking>> {
     const { data } = await apiClient.get<PageResponse<ClassBooking>>(
       "/class-bookings/me",
-      { params },
+      { params, paramsSerializer: { indexes: null } },
     );
     return data;
   }
@@ -163,9 +163,15 @@ export class BookingService {
   ): Promise<PageResponse<PTBooking>> {
     const { data } = await apiClient.get<PageResponse<PTBooking>>(
       "/pt-bookings/me",
-      { params },
+      { params, paramsSerializer: { indexes: null } },
     );
     return data;
+  }
+
+  getAllMyPTBookings(
+    params: Omit<PTBookingQueryParams, "page">,
+  ): Promise<PTBooking[]> {
+    return collectPages((page) => this.getMyPTBookings({ ...params, page }));
   }
 
   async cancelPTBooking(

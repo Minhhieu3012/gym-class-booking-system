@@ -175,7 +175,7 @@ export interface ClassQueryParams {
 export interface ClassBookingQueryParams {
   page?: number;
   size?: number;
-  sort?: string;
+  sort?: string | string[];
   gymClassId?: number;
   memberId?: number;
   trainerId?: number;
@@ -188,6 +188,7 @@ export interface ClassBookingQueryParams {
 export interface PTBookingQueryParams {
   page?: number;
   size?: number;
+  sort?: string | string[];
   trainerId?: number;
   memberId?: number;
   status?: PTBookingStatus;
