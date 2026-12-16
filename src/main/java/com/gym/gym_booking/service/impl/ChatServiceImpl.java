@@ -158,24 +158,33 @@ public class ChatServiceImpl implements ChatService {
             }
         }
 
-        List<ConversationItem> result = new ArrayList<>();
+        if (allowedPartners.isEmpty()) {
+            return List.of();
+        }
+
+        Set<Long> partnerIds = allowedPartners.keySet();
+        Map<Long, ChatMessage> latestByPartner = new HashMap<>();
+        for (ChatMessage msg : chatMessageRepository.findLatestMessagesForPartners(currentUser.getId(), partnerIds)) {
+            Long senderId = msg.getSender().getId();
+            Long partnerId = senderId.equals(currentUser.getId()) ? msg.getReceiver().getId() : senderId;
+            latestByPartner.putIfAbsent(partnerId, msg);
+        }
+
+        Map<Long, Long> unreadByPartner = new HashMap<>();
+        for (Object[] row : chatMessageRepository.countUnreadBySenderIds(currentUser.getId(), partnerIds)) {
+            unreadByPartner.put(((Number) row[0]).longValue(), ((Number) row[1]).longValue());
+        }
+
+        List<ConversationItem> result = new ArrayList<>(allowedPartners.size());
 
         for (User partner : allowedPartners.values()) {
-            Optional<ChatMessage> latestMsgOpt = chatMessageRepository.findLatestMessageBetweenUsers(
-                    currentUser.getId(),
-                    partner.getId()
-            );
-
-            long unread = chatMessageRepository.countBySenderIdAndReceiverIdAndReadAtIsNull(
-                    partner.getId(),
-                    currentUser.getId()
-            );
+            ChatMessage m = latestByPartner.get(partner.getId());
+            long unread = unreadByPartner.getOrDefault(partner.getId(), 0L);
 
             String lastMsgText = null;
             LocalDateTime lastMsgAt = null;
 
-            if (latestMsgOpt.isPresent()) {
-                ChatMessage m = latestMsgOpt.get();
+            if (m != null) {
                 lastMsgText = (m.getContent() != null && !m.getContent().isEmpty())
                         ? m.getContent()
                         : (m.getImageUrl() != null ? "[Hình ảnh]" : "");

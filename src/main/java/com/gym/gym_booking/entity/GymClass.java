@@ -7,7 +7,14 @@ import lombok.*;
 import java.time.LocalDateTime;
 
 @Entity
-@Table(name = "gym_classes")
+@Table(
+        name = "gym_classes",
+        indexes = {
+                @Index(name = "idx_gym_class_trainer_time", columnList = "trainer_id, start_time, end_time"),
+                @Index(name = "idx_gym_class_room_time", columnList = "room_id, start_time, end_time"),
+                @Index(name = "idx_gym_class_status_start", columnList = "status, start_time")
+        }
+)
 @Getter
 @Setter
 @NoArgsConstructor

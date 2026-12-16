@@ -5,7 +5,10 @@ import com.gym.gym_booking.entity.User;
 import com.gym.gym_booking.enums.NotificationType;
 import com.gym.gym_booking.repository.NotificationRepository;
 import com.gym.gym_booking.repository.UserRepository;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.boot.CommandLineRunner;
+import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Component;
 
 import java.time.LocalDateTime;
@@ -14,7 +17,10 @@ import java.util.List;
 import java.util.Optional;
 
 @Component
+@Profile("demo")
 public class NotificationDataInitializer implements CommandLineRunner {
+
+    private static final Logger log = LoggerFactory.getLogger(NotificationDataInitializer.class);
 
     private final NotificationRepository notificationRepository;
     private final UserRepository userRepository;
@@ -170,7 +176,7 @@ public class NotificationDataInitializer implements CommandLineRunner {
 
         if (!initialNotifications.isEmpty()) {
             notificationRepository.saveAll(initialNotifications);
-            System.out.println(">>> [NotificationDataInitializer] Seeded " + initialNotifications.size() + " real database notifications for default users.");
+            log.info("Seeded {} demo notifications for default users", initialNotifications.size());
         }
     }
 }

@@ -18,8 +18,9 @@ spring:
     driver-class-name: org.postgresql.Driver
   jpa:
     hibernate:
+      # shortcut: uses Hibernate schema update for local/portfolio setup; migrate to Flyway before multi-instance production deploys
       ddl-auto: update
-    show-sql: true
+    show-sql: ${SPRING_JPA_SHOW_SQL:false}
     properties:
       hibernate:
         format_sql: true

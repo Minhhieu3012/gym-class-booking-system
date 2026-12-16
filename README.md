@@ -69,9 +69,8 @@ Presentation Layer  →  Controller Layer  →  Service Layer  →  Repository L
 - **Repository**: Handles data access using Spring Data JPA.
 - **DTO**: Transfers data between layers and helps prevent direct exposure of Entity objects.
 
-The source code follows a **domain-driven package breakdown**, with each module organized into: `controller → service → repository → entity`
+The backend uses a **package-by-layer** structure (`config`, `controller`, `dto`, `entity`, `enums`, `exception`, `mapper`, `repository`, `security`, `service`, `specification`) covering the following business domains:
 
-Main module:
 `auth` · `user` · `trainer` · `room` · `class` · `booking` · `membership` · `payment` · `attendance` · `review` · `progress` · `chat` · `notification` · `admin`
 
 ### Real-time Chat Architecture
@@ -114,7 +113,7 @@ The database consists of 15 main entities:
 
 `User` · `TrainerProfile` · `Room` · `ClassType` · `GymClass` · `TrainerTimeSlot` · `ClassBooking` · `PTBooking` · `Package` · `MemberPackage` · `Transaction` · `Review` · `ChatMessage` · `ProgressNote` · `Notification`
 
-Detailed ERD, Data Dictionary, Use Case Specifications, Sequence Diagrams, Activity Diagrams, State Diagrams, and Class Diagrams are provided in the design documentation under (`/docs`).
+UML and ERD diagrams are available via the Draw.io link above, UI screenshots are stored under `docs/screenshots`, and the REST API specification is documented in `api-contract.md` and `postman_collection.json`.
 
 ### Business Status Flows
 
@@ -238,7 +237,7 @@ Both options normally serve the frontend at `http://localhost:5173` and use the 
 
 #### Demo data
 
-For a portfolio demo on a dedicated database, add `demo` to `SPRING_PROFILES_ACTIVE` before starting the backend. This adds sample testimonials from locked demo accounts. Reviews without a linked booking are labeled **Đánh giá mẫu** on the landing page and in review moderation, including samples retained from older databases. Use a fresh database without the `demo` profile for ordinary use without sample records.
+For a portfolio demo on a dedicated database, add `demo` to `SPRING_PROFILES_ACTIVE` before starting the backend. This enables demo seeders (`ReviewDataInitializer`, `NotificationDataInitializer`) that add sample testimonials from locked demo accounts and sample notifications. Reviews without a linked booking are labeled **Đánh giá mẫu** on the landing page and in review moderation, including samples retained from older databases. Use a fresh database without the `demo` profile for ordinary use without sample records.
 
 #### Password Recovery
 

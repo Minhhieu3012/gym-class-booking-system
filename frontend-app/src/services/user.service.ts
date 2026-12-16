@@ -1,4 +1,5 @@
 import { apiClient, axiosInstance } from "../core/api";
+import { uploadFile, type UploadResponse } from "./upload.service";
 import type {
   UserProfile,
   UpdateProfileRequest,
@@ -10,11 +11,7 @@ import type {
 } from "../models/auth";
 import type { PageResponse } from "../models/admin";
 
-export interface UploadFileResponse {
-  imageUrl: string;
-  format: string;
-  createdAt: string;
-}
+export type UploadFileResponse = UploadResponse;
 
 export type { UserResponseDTO };
 
@@ -53,14 +50,7 @@ export const userService = {
   },
 
   async uploadAvatar(file: File): Promise<UploadFileResponse> {
-    const formData = new FormData();
-    formData.append("file", file);
-    const { data } = await apiClient.post<UploadFileResponse>(
-      "/upload",
-      formData,
-      { headers: { "Content-Type": "multipart/form-data" } },
-    );
-    return data;
+    return uploadFile(file);
   },
 
   async getUsers(

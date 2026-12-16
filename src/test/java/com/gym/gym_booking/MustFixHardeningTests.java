@@ -1,5 +1,6 @@
 package com.gym.gym_booking;
 
+import com.gym.gym_booking.config.NotificationDataInitializer;
 import com.gym.gym_booking.config.WebSocketConfig;
 import com.gym.gym_booking.dto.auth.LoginRequestDTO;
 import com.gym.gym_booking.dto.chat.SendMessagePayload;
@@ -25,6 +26,7 @@ import com.gym.gym_booking.service.impl.ChatServiceImpl;
 import com.gym.gym_booking.service.impl.PaymentServiceImpl;
 import jakarta.persistence.LockModeType;
 import org.junit.jupiter.api.Test;
+import org.springframework.context.annotation.Profile;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.messaging.Message;
 import org.springframework.messaging.MessageChannel;
@@ -224,6 +226,74 @@ class MustFixHardeningTests {
 
         assertThat(response.getExpiresIn()).isEqualTo(604_800L);
         assertThat(response.getAccessToken()).isNotBlank();
+    }
+
+    @Test
+    void notificationDataInitializerIsRestrictedToDemoProfile() {
+        Profile profile = NotificationDataInitializer.class.getAnnotation(Profile.class);
+        assertThat(profile).isNotNull();
+        assertThat(profile.value()).containsExactly("demo");
+    }
+
+    @Test
+    void adminGetConversationsUsesBatchedQueriesInsteadOfPerPartnerNPlusOne() {
+        User admin = user(1L, "admin@example.test", UserRole.ADMIN);
+        User memberA = user(2L, "a@example.test", UserRole.MEMBER);
+        User memberB = user(3L, "b@example.test", UserRole.MEMBER);
+
+        UserRepository userRepo = proxy(UserRepository.class, (method, args) ->
+                "findAll".equals(method.getName()) ? List.of(admin, memberA, memberB) : null);
+
+        ChatMessage latestWithA = new ChatMessage();
+        latestWithA.setId(10L);
+        latestWithA.setSender(memberA);
+        latestWithA.setReceiver(admin);
+        latestWithA.setContent("Latest from A");
+        latestWithA.setSentAt(java.time.LocalDateTime.of(2026, 12, 16, 10, 0));
+
+        ChatMessage latestWithB = new ChatMessage();
+        latestWithB.setId(11L);
+        latestWithB.setSender(admin);
+        latestWithB.setReceiver(memberB);
+        latestWithB.setContent("Latest to B");
+        latestWithB.setSentAt(java.time.LocalDateTime.of(2026, 12, 16, 12, 0));
+
+        java.util.concurrent.atomic.AtomicInteger batchLatestCalls = new java.util.concurrent.atomic.AtomicInteger();
+        java.util.concurrent.atomic.AtomicInteger batchUnreadCalls = new java.util.concurrent.atomic.AtomicInteger();
+
+        ChatMessageRepository chatRepo = proxy(ChatMessageRepository.class, (method, args) -> switch (method.getName()) {
+            case "findLatestMessagesForPartners" -> {
+                batchLatestCalls.incrementAndGet();
+                yield List.of(latestWithA, latestWithB);
+            }
+            case "countUnreadBySenderIds" -> {
+                batchUnreadCalls.incrementAndGet();
+                yield List.<Object[]>of(new Object[]{2L, 3L});
+            }
+            case "findLatestMessageBetweenUsers", "countBySenderIdAndReceiverIdAndReadAtIsNull" ->
+                    throw new AssertionError("N+1 per-partner query must not be called: " + method.getName());
+            default -> null;
+        });
+
+        ChatServiceImpl chatService = new ChatServiceImpl(
+                chatRepo,
+                proxy(ClassBookingRepository.class, (m, a) -> List.of()),
+                proxy(PTBookingRepository.class, (m, a) -> List.of()),
+                userRepo,
+                new SimpMessagingTemplate((message, timeout) -> true)
+        );
+
+        var conversations = chatService.getConversations(admin);
+
+        assertThat(batchLatestCalls.get()).isEqualTo(1);
+        assertThat(batchUnreadCalls.get()).isEqualTo(1);
+        assertThat(conversations).hasSize(2);
+        assertThat(conversations.get(0).getUserId()).isEqualTo(3L);
+        assertThat(conversations.get(0).getLastMessage()).isEqualTo("Latest to B");
+        assertThat(conversations.get(0).getUnreadCount()).isZero();
+        assertThat(conversations.get(1).getUserId()).isEqualTo(2L);
+        assertThat(conversations.get(1).getLastMessage()).isEqualTo("Latest from A");
+        assertThat(conversations.get(1).getUnreadCount()).isEqualTo(3);
     }
 
     private static User user(Long id, String email, UserRole role) {
