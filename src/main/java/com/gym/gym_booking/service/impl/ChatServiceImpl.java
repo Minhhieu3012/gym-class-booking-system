@@ -2,8 +2,8 @@ package com.gym.gym_booking.service.impl;
 
 import com.gym.gym_booking.dto.chat.ChatErrorDTO;
 import com.gym.gym_booking.dto.chat.ChatMessageDTO;
-import com.gym.gym_booking.dto.chat.ConversationItem;
-import com.gym.gym_booking.dto.chat.SendMessagePayload;
+import com.gym.gym_booking.dto.chat.ConversationItemDTO;
+import com.gym.gym_booking.dto.chat.SendMessagePayloadDTO;
 import com.gym.gym_booking.entity.ChatMessage;
 import com.gym.gym_booking.entity.ClassBooking;
 import com.gym.gym_booking.entity.PTBooking;
@@ -49,6 +49,14 @@ public class ChatServiceImpl implements ChatService {
         this.ptBookingRepository = ptBookingRepository;
         this.userRepository = userRepository;
         this.messagingTemplate = messagingTemplate;
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public User resolveUser(String username) {
+        return userRepository.findByEmail(username)
+                .or(() -> userRepository.findByPhone(username))
+                .orElseThrow(() -> new AccessDeniedException("Không tìm thấy người dùng hiện tại"));
     }
 
     @Override
@@ -100,7 +108,7 @@ public class ChatServiceImpl implements ChatService {
 
     @Override
     @Transactional(readOnly = true)
-    public List<ConversationItem> getConversations(User currentUser) {
+    public List<ConversationItemDTO> getConversations(User currentUser) {
         Map<Long, User> allowedPartners = new HashMap<>();
 
         if (currentUser.getRole() == UserRole.MEMBER) {
@@ -175,7 +183,7 @@ public class ChatServiceImpl implements ChatService {
             unreadByPartner.put(((Number) row[0]).longValue(), ((Number) row[1]).longValue());
         }
 
-        List<ConversationItem> result = new ArrayList<>(allowedPartners.size());
+        List<ConversationItemDTO> result = new ArrayList<>(allowedPartners.size());
 
         for (User partner : allowedPartners.values()) {
             ChatMessage m = latestByPartner.get(partner.getId());
@@ -191,7 +199,7 @@ public class ChatServiceImpl implements ChatService {
                 lastMsgAt = m.getSentAt();
             }
 
-            ConversationItem item = ConversationItem.builder()
+            ConversationItemDTO item = ConversationItemDTO.builder()
                     .userId(partner.getId())
                     .fullName(partner.getFullName())
                     .avatarUrl(partner.getAvatarUrl())
@@ -244,7 +252,7 @@ public class ChatServiceImpl implements ChatService {
 
     @Override
     @Transactional
-    public ChatMessageDTO sendMessage(User sender, SendMessagePayload payload) {
+    public ChatMessageDTO sendMessage(User sender, SendMessagePayloadDTO payload) {
         User receiver = userRepository.findById(payload.getReceiverId()).orElse(null);
 
         // KIỂM TRA PHÂN QUYỀN (Access & Authorization Check)

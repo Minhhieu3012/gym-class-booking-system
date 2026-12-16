@@ -4,7 +4,7 @@ import com.gym.gym_booking.config.SecurityConfig;
 import com.gym.gym_booking.controller.UploadController;
 import com.gym.gym_booking.exception.GlobalExceptionHandler;
 import com.gym.gym_booking.security.CustomUserDetailsService;
-import com.gym.gym_booking.security.JWTAuthenticationFilter;
+import com.gym.gym_booking.security.JwtAuthenticationFilter;
 import com.gym.gym_booking.security.JwtService;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -45,7 +45,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @WebMvcTest(controllers = {UploadController.class, UploadAndExceptionHandlingTests.JsonEchoTestController.class})
 @Import({
         SecurityConfig.class,
-        JWTAuthenticationFilter.class,
+        JwtAuthenticationFilter.class,
         GlobalExceptionHandler.class,
         UploadAndExceptionHandlingTests.SecurityTestBeans.class,
         UploadAndExceptionHandlingTests.JsonEchoTestController.class

@@ -1,8 +1,8 @@
 package com.gym.gym_booking.controller;
 
-import com.gym.gym_booking.dto.class_type.ClassTypeRequestDTO;
-import com.gym.gym_booking.dto.class_type.ClassTypeResponseDTO;
-import com.gym.gym_booking.dto.class_type.ClassTypeUpdateRequestDTO;
+import com.gym.gym_booking.dto.classtype.ClassTypeRequestDTO;
+import com.gym.gym_booking.dto.classtype.ClassTypeResponseDTO;
+import com.gym.gym_booking.dto.classtype.ClassTypeUpdateRequestDTO;
 import com.gym.gym_booking.service.ClassTypeService;
 import jakarta.validation.Valid;
 import org.springframework.data.domain.Page;

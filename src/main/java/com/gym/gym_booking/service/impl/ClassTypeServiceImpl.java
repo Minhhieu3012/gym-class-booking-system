@@ -1,8 +1,8 @@
 package com.gym.gym_booking.service.impl;
 
-import com.gym.gym_booking.dto.class_type.ClassTypeRequestDTO;
-import com.gym.gym_booking.dto.class_type.ClassTypeResponseDTO;
-import com.gym.gym_booking.dto.class_type.ClassTypeUpdateRequestDTO;
+import com.gym.gym_booking.dto.classtype.ClassTypeRequestDTO;
+import com.gym.gym_booking.dto.classtype.ClassTypeResponseDTO;
+import com.gym.gym_booking.dto.classtype.ClassTypeUpdateRequestDTO;
 import com.gym.gym_booking.entity.ClassType;
 import com.gym.gym_booking.repository.ClassTypeRepository;
 import com.gym.gym_booking.service.ClassTypeService;

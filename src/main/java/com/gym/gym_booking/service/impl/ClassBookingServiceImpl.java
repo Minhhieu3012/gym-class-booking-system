@@ -1,8 +1,8 @@
 package com.gym.gym_booking.service.impl;
 
-import com.gym.gym_booking.dto.class_booking.AttendanceUpdateRequestDTO;
-import com.gym.gym_booking.dto.class_booking.ClassBookingCreateRequestDTO;
-import com.gym.gym_booking.dto.class_booking.ClassBookingResponseDTO;
+import com.gym.gym_booking.dto.classbooking.AttendanceUpdateRequestDTO;
+import com.gym.gym_booking.dto.classbooking.ClassBookingCreateRequestDTO;
+import com.gym.gym_booking.dto.classbooking.ClassBookingResponseDTO;
 import com.gym.gym_booking.entity.ClassBooking;
 import com.gym.gym_booking.entity.GymClass;
 import com.gym.gym_booking.entity.MemberPackage;

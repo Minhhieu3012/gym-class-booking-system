@@ -1,9 +1,9 @@
 package com.gym.gym_booking;
 
-import com.gym.gym_booking.dto.class_booking.ClassBookingCreateRequestDTO;
-import com.gym.gym_booking.dto.pt_booking.PTBookingCreateRequestDTO;
-import com.gym.gym_booking.dto.trainer_time_slot.TrainerTimeSlotRequestDTO;
-import com.gym.gym_booking.dto.trainer_time_slot.TrainerTimeSlotUpdateRequestDTO;
+import com.gym.gym_booking.dto.classbooking.ClassBookingCreateRequestDTO;
+import com.gym.gym_booking.dto.ptbooking.PTBookingCreateRequestDTO;
+import com.gym.gym_booking.dto.trainertimeslot.TrainerTimeSlotRequestDTO;
+import com.gym.gym_booking.dto.trainertimeslot.TrainerTimeSlotUpdateRequestDTO;
 import com.gym.gym_booking.service.ClassBookingService;
 import com.gym.gym_booking.service.GymClassService;
 import com.gym.gym_booking.service.PTBookingService;
@@ -264,7 +264,7 @@ class BookingConcurrencyTests {
         createUser(adminEmail, "ADMIN");
         long existing = createClass(5);
         LocalDateTime start = LocalDateTime.now().plusDays(8).withNano(0);
-        var update = new com.gym.gym_booking.dto.gym_class.GymClassUpdateRequestDTO();
+        var update = new com.gym.gym_booking.dto.gymclass.GymClassUpdateRequestDTO();
         update.setStartTime(start);
         update.setEndTime(start.plusHours(1));
         if (restoring) {
@@ -356,7 +356,7 @@ class BookingConcurrencyTests {
         bookClass(member, group, member.packageId());
 
         long slotAtTarget = createSlot(targetStart, "AVAILABLE");
-        var moveRequest = new com.gym.gym_booking.dto.gym_class.GymClassUpdateRequestDTO();
+        var moveRequest = new com.gym.gym_booking.dto.gymclass.GymClassUpdateRequestDTO();
         moveRequest.setStartTime(targetStart);
         moveRequest.setEndTime(targetStart.plusHours(1));
 
@@ -386,7 +386,7 @@ class BookingConcurrencyTests {
         long targetSlot = createSlot(targetStart, "AVAILABLE");
         long firstBooking = bookPt(first, oldSlot, first.packageId());
 
-        var reschedule = new com.gym.gym_booking.dto.pt_booking.PTBookingRescheduleRequestDTO();
+        var reschedule = new com.gym.gym_booking.dto.ptbooking.PTBookingRescheduleRequestDTO();
         reschedule.setNewTimeSlotId(targetSlot);
 
         List<String> results = runTogether("trainer_time_slots", targetSlot,
@@ -415,9 +415,9 @@ class BookingConcurrencyTests {
         long targetSlot = createSlot(targetStart, "AVAILABLE");
         long booking = bookPt(member, oldSlot, member.packageId());
 
-        var reschedule = new com.gym.gym_booking.dto.pt_booking.PTBookingRescheduleRequestDTO();
+        var reschedule = new com.gym.gym_booking.dto.ptbooking.PTBookingRescheduleRequestDTO();
         reschedule.setNewTimeSlotId(targetSlot);
-        var cancel = new com.gym.gym_booking.dto.pt_booking.PTBookingCancelRequestDTO();
+        var cancel = new com.gym.gym_booking.dto.ptbooking.PTBookingCancelRequestDTO();
         cancel.setCancelReason("Change of plans");
 
         List<String> results = runTogether("trainer_time_slots", oldSlot,
@@ -454,9 +454,9 @@ class BookingConcurrencyTests {
 
         long booking = bookPt(member, oldSlot, member.packageId());
 
-        var toLow = new com.gym.gym_booking.dto.pt_booking.PTBookingRescheduleRequestDTO();
+        var toLow = new com.gym.gym_booking.dto.ptbooking.PTBookingRescheduleRequestDTO();
         toLow.setNewTimeSlotId(lowSlot);
-        var toHigh = new com.gym.gym_booking.dto.pt_booking.PTBookingRescheduleRequestDTO();
+        var toHigh = new com.gym.gym_booking.dto.ptbooking.PTBookingRescheduleRequestDTO();
         toHigh.setNewTimeSlotId(highSlot);
 
         List<String> results = runTogether("trainer_time_slots", oldSlot,
@@ -477,7 +477,7 @@ class BookingConcurrencyTests {
     }
 
     private Object scheduleClass(String email, long trainer, long room, LocalDateTime start) {
-        var request = new com.gym.gym_booking.dto.gym_class.GymClassRequestDTO();
+        var request = new com.gym.gym_booking.dto.gymclass.GymClassRequestDTO();
         request.setTitle(fixture);
         request.setClassTypeId(classTypeId);
         request.setTrainerId(trainer);

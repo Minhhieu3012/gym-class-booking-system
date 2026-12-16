@@ -1,11 +1,11 @@
 package com.gym.gym_booking.service;
 
-import com.gym.gym_booking.dto.pt_booking.PTBookingCancelRequestDTO;
-import com.gym.gym_booking.dto.pt_booking.PTBookingCreateRequestDTO;
-import com.gym.gym_booking.dto.pt_booking.PTBookingDecisionRequestDTO;
-import com.gym.gym_booking.dto.pt_booking.PTBookingRescheduleRequestDTO;
-import com.gym.gym_booking.dto.pt_booking.PTBookingResponseDTO;
-import com.gym.gym_booking.dto.class_booking.AttendanceUpdateRequestDTO;
+import com.gym.gym_booking.dto.ptbooking.PTBookingCancelRequestDTO;
+import com.gym.gym_booking.dto.ptbooking.PTBookingCreateRequestDTO;
+import com.gym.gym_booking.dto.ptbooking.PTBookingDecisionRequestDTO;
+import com.gym.gym_booking.dto.ptbooking.PTBookingRescheduleRequestDTO;
+import com.gym.gym_booking.dto.ptbooking.PTBookingResponseDTO;
+import com.gym.gym_booking.dto.classbooking.AttendanceUpdateRequestDTO;
 import com.gym.gym_booking.enums.PTBookingStatus;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;

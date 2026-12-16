@@ -1,7 +1,7 @@
 package com.gym.gym_booking.controller;
 
-import com.gym.gym_booking.dto.member_package.MemberPackagePurchaseResponseDTO;
-import com.gym.gym_booking.dto.member_package.MemberPackageResponseDTO;
+import com.gym.gym_booking.dto.memberpackage.MemberPackagePurchaseResponseDTO;
+import com.gym.gym_booking.dto.memberpackage.MemberPackageResponseDTO;
 import com.gym.gym_booking.dto.transaction.TransactionCreateRequestDTO;
 import com.gym.gym_booking.enums.MemberPackageStatus;
 import com.gym.gym_booking.service.MemberPackageService;

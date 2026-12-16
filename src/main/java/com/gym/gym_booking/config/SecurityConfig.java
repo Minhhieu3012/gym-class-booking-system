@@ -21,17 +21,17 @@ import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 import org.springframework.web.filter.CorsFilter;
 
-import com.gym.gym_booking.security.JWTAuthenticationFilter;
+import com.gym.gym_booking.security.JwtAuthenticationFilter;
 
 @Configuration
 @EnableMethodSecurity
 public class SecurityConfig {
 
-    private final JWTAuthenticationFilter jwtAuthenticationFilter;
+    private final JwtAuthenticationFilter jwtAuthenticationFilter;
     private final List<String> allowedOrigins;
 
     public SecurityConfig(
-            JWTAuthenticationFilter jwtAuthenticationFilter,
+            JwtAuthenticationFilter jwtAuthenticationFilter,
             @Value("${gym.cors.allowed-origins:http://localhost:5173,http://localhost:5174}")
             List<String> allowedOrigins
     ) {

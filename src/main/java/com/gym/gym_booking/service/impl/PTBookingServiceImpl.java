@@ -1,7 +1,7 @@
 package com.gym.gym_booking.service.impl;
 
-import com.gym.gym_booking.dto.class_booking.AttendanceUpdateRequestDTO;
-import com.gym.gym_booking.dto.pt_booking.*;
+import com.gym.gym_booking.dto.classbooking.AttendanceUpdateRequestDTO;
+import com.gym.gym_booking.dto.ptbooking.*;
 import com.gym.gym_booking.entity.MemberPackage;
 import com.gym.gym_booking.entity.PTBooking;
 import com.gym.gym_booking.entity.TrainerTimeSlot;

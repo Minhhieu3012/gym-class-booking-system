@@ -1,6 +1,6 @@
 package com.gym.gym_booking.controller;
 
-import com.gym.gym_booking.dto.packageDTO.PackageResponseDTO;
+import com.gym.gym_booking.dto.packages.PackageResponseDTO;
 import com.gym.gym_booking.service.PackageService;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;

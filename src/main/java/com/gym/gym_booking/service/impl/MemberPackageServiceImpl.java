@@ -1,6 +1,6 @@
 package com.gym.gym_booking.service.impl;
 
-import com.gym.gym_booking.dto.member_package.MemberPackageResponseDTO;
+import com.gym.gym_booking.dto.memberpackage.MemberPackageResponseDTO;
 import com.gym.gym_booking.entity.MemberPackage;
 import com.gym.gym_booking.entity.User;
 import com.gym.gym_booking.enums.MemberPackageStatus;

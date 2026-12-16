@@ -1,7 +1,7 @@
 package com.gym.gym_booking.controller;
 
-import com.gym.gym_booking.dto.class_booking.AttendanceUpdateRequestDTO;
-import com.gym.gym_booking.dto.class_booking.ClassBookingResponseDTO;
+import com.gym.gym_booking.dto.classbooking.AttendanceUpdateRequestDTO;
+import com.gym.gym_booking.dto.classbooking.ClassBookingResponseDTO;
 import com.gym.gym_booking.enums.ClassBookingStatus;
 import com.gym.gym_booking.service.ClassBookingService;
 import jakarta.validation.Valid;

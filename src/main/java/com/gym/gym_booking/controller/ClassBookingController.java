@@ -1,8 +1,8 @@
 package com.gym.gym_booking.controller;
 
-import com.gym.gym_booking.dto.class_booking.CancelClassBookingRequestDTO;
-import com.gym.gym_booking.dto.class_booking.ClassBookingCreateRequestDTO;
-import com.gym.gym_booking.dto.class_booking.ClassBookingResponseDTO;
+import com.gym.gym_booking.dto.classbooking.CancelClassBookingRequestDTO;
+import com.gym.gym_booking.dto.classbooking.ClassBookingCreateRequestDTO;
+import com.gym.gym_booking.dto.classbooking.ClassBookingResponseDTO;
 import com.gym.gym_booking.enums.ClassBookingStatus;
 import com.gym.gym_booking.service.ClassBookingService;
 import jakarta.validation.Valid;

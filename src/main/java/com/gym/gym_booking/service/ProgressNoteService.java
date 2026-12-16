@@ -1,8 +1,8 @@
 package com.gym.gym_booking.service;
 
-import com.gym.gym_booking.dto.progress_note.CreateProgressNoteRequestDTO;
-import com.gym.gym_booking.dto.progress_note.ProgressNoteMemberDTO;
-import com.gym.gym_booking.dto.progress_note.ProgressNoteResponseDTO;
+import com.gym.gym_booking.dto.progressnote.CreateProgressNoteRequestDTO;
+import com.gym.gym_booking.dto.progressnote.ProgressNoteMemberDTO;
+import com.gym.gym_booking.dto.progressnote.ProgressNoteResponseDTO;
 import com.gym.gym_booking.entity.ProgressNote;
 import com.gym.gym_booking.entity.User;
 import com.gym.gym_booking.enums.NotificationType;

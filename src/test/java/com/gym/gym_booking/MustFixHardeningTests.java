@@ -3,7 +3,7 @@ package com.gym.gym_booking;
 import com.gym.gym_booking.config.NotificationDataInitializer;
 import com.gym.gym_booking.config.WebSocketConfig;
 import com.gym.gym_booking.dto.auth.LoginRequestDTO;
-import com.gym.gym_booking.dto.chat.SendMessagePayload;
+import com.gym.gym_booking.dto.chat.SendMessagePayloadDTO;
 import com.gym.gym_booking.entity.ChatMessage;
 import com.gym.gym_booking.entity.MemberPackage;
 import com.gym.gym_booking.entity.Package;
@@ -146,7 +146,7 @@ class MustFixHardeningTests {
                 messagingTemplate
         );
 
-        SendMessagePayload payload = new SendMessagePayload();
+        SendMessagePayloadDTO payload = new SendMessagePayloadDTO();
         payload.setReceiverId(2L);
         payload.setContent("Hello after commit");
 

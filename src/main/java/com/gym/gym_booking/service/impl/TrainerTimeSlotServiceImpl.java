@@ -1,8 +1,8 @@
 package com.gym.gym_booking.service.impl;
 
-import com.gym.gym_booking.dto.trainer_time_slot.TrainerTimeSlotRequestDTO;
-import com.gym.gym_booking.dto.trainer_time_slot.TrainerTimeSlotResponseDTO;
-import com.gym.gym_booking.dto.trainer_time_slot.TrainerTimeSlotUpdateRequestDTO;
+import com.gym.gym_booking.dto.trainertimeslot.TrainerTimeSlotRequestDTO;
+import com.gym.gym_booking.dto.trainertimeslot.TrainerTimeSlotResponseDTO;
+import com.gym.gym_booking.dto.trainertimeslot.TrainerTimeSlotUpdateRequestDTO;
 import com.gym.gym_booking.entity.TrainerTimeSlot;
 import com.gym.gym_booking.entity.User;
 import com.gym.gym_booking.enums.GymClassStatus;

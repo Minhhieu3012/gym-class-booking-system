@@ -1,6 +1,6 @@
 package com.gym.gym_booking.controller;
 
-import com.gym.gym_booking.dto.gym_class.GymClassResponseDTO;
+import com.gym.gym_booking.dto.gymclass.GymClassResponseDTO;
 import com.gym.gym_booking.enums.GymClassStatus;
 import com.gym.gym_booking.service.GymClassService;
 import org.springframework.data.domain.Page;

@@ -7,6 +7,7 @@ import com.gym.gym_booking.entity.User;
 import com.gym.gym_booking.repository.ClassBookingRepository;
 import com.gym.gym_booking.repository.PTBookingRepository;
 import com.gym.gym_booking.repository.ReviewRepository;
+import com.gym.gym_booking.service.ReviewService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -46,8 +47,8 @@ class ReviewListingTests {
         when(reviews.findAllFiltered(eq(5), eq(true), any()))
                 .thenAnswer(request -> new PageImpl<>(List.of(hiddenReview), request.getArgument(2), 1));
 
-        mvc = MockMvcBuilders.standaloneSetup(new ReviewController(reviews,
-                        mock(ClassBookingRepository.class), mock(PTBookingRepository.class)))
+        mvc = MockMvcBuilders.standaloneSetup(new ReviewController(new ReviewService(
+                        reviews, mock(ClassBookingRepository.class), mock(PTBookingRepository.class))))
                 .setCustomArgumentResolvers(new PageableHandlerMethodArgumentResolver())
                 .build();
     }

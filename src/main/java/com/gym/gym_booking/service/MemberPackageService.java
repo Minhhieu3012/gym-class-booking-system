@@ -1,6 +1,6 @@
 package com.gym.gym_booking.service;
 
-import com.gym.gym_booking.dto.member_package.MemberPackageResponseDTO;
+import com.gym.gym_booking.dto.memberpackage.MemberPackageResponseDTO;
 import com.gym.gym_booking.enums.MemberPackageStatus;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;

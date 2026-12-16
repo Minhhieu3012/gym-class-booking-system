@@ -1,9 +1,9 @@
 package com.gym.gym_booking.controller;
 
-import com.gym.gym_booking.dto.progress_note.CreateProgressNoteRequestDTO;
-import com.gym.gym_booking.dto.progress_note.ProgressNoteMemberDTO;
-import com.gym.gym_booking.dto.progress_note.ProgressNoteResponseDTO;
-import com.gym.gym_booking.dto.progress_note.UpdateProgressNoteRequestDTO;
+import com.gym.gym_booking.dto.progressnote.CreateProgressNoteRequestDTO;
+import com.gym.gym_booking.dto.progressnote.ProgressNoteMemberDTO;
+import com.gym.gym_booking.dto.progressnote.ProgressNoteResponseDTO;
+import com.gym.gym_booking.dto.progressnote.UpdateProgressNoteRequestDTO;
 import com.gym.gym_booking.service.ProgressNoteService;
 import jakarta.validation.Valid;
 import org.springframework.data.domain.Page;

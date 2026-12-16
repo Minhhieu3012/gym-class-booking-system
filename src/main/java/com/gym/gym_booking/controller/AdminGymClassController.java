@@ -1,10 +1,10 @@
 package com.gym.gym_booking.controller;
 
-import com.gym.gym_booking.dto.gym_class.GymClassConflictDTO;
-import com.gym.gym_booking.dto.gym_class.CancelGymClassRequestDTO;
-import com.gym.gym_booking.dto.gym_class.GymClassRequestDTO;
-import com.gym.gym_booking.dto.gym_class.GymClassResponseDTO;
-import com.gym.gym_booking.dto.gym_class.GymClassUpdateRequestDTO;
+import com.gym.gym_booking.dto.gymclass.GymClassConflictDTO;
+import com.gym.gym_booking.dto.gymclass.CancelGymClassRequestDTO;
+import com.gym.gym_booking.dto.gymclass.GymClassRequestDTO;
+import com.gym.gym_booking.dto.gymclass.GymClassResponseDTO;
+import com.gym.gym_booking.dto.gymclass.GymClassUpdateRequestDTO;
 import com.gym.gym_booking.enums.GymClassStatus;
 import com.gym.gym_booking.service.GymClassService;
 import jakarta.validation.Valid;

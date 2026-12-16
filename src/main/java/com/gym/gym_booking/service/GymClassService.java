@@ -1,9 +1,9 @@
 package com.gym.gym_booking.service;
 
-import com.gym.gym_booking.dto.gym_class.GymClassConflictDTO;
-import com.gym.gym_booking.dto.gym_class.GymClassRequestDTO;
-import com.gym.gym_booking.dto.gym_class.GymClassResponseDTO;
-import com.gym.gym_booking.dto.gym_class.GymClassUpdateRequestDTO;
+import com.gym.gym_booking.dto.gymclass.GymClassConflictDTO;
+import com.gym.gym_booking.dto.gymclass.GymClassRequestDTO;
+import com.gym.gym_booking.dto.gymclass.GymClassResponseDTO;
+import com.gym.gym_booking.dto.gymclass.GymClassUpdateRequestDTO;
 import com.gym.gym_booking.enums.GymClassStatus;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
