@@ -1,0 +1,12 @@
+.git
+.github
+.gitignore
+.superpowers
+docs
+frontend-app
+scripts
+target
+uploads
+*.md
+docker-compose.yml
+postman_collection.json

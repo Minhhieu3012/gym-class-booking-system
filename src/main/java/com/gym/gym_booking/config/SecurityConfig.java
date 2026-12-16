@@ -83,7 +83,7 @@ public class SecurityConfig {
                                 "/auth/reset-password"
                         ).permitAll()
 
-                        .requestMatchers(HttpMethod.GET, "/uploads/**").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/uploads/**", "/actuator/health").permitAll()
                         .requestMatchers(
                                 "/packages",
                                 "/packages/**",

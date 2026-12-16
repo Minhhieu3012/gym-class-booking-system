@@ -13,7 +13,7 @@ import com.gym.gym_booking.repository.TrainerProfileRepository;
 import com.gym.gym_booking.repository.UserRepository;
 import com.gym.gym_booking.security.JwtService;
 import com.gym.gym_booking.service.AuthService;
-import jakarta.transaction.Transactional;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;

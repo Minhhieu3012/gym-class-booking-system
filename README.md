@@ -235,6 +235,12 @@ docker compose up -d frontend
 
 Both options normally serve the frontend at `http://localhost:5173` and use the backend at `http://localhost:8080`. Use one frontend option at a time.
 
+Alternatively, to run PostgreSQL, the containerized Spring Boot backend (`Dockerfile`), and the frontend together via Docker Compose (with `GYM_JWT_SECRET` set in your environment or `.env`):
+
+```bash
+docker compose --profile full up -d --build
+```
+
 #### Demo data
 
 For a portfolio demo on a dedicated database, add `demo` to `SPRING_PROFILES_ACTIVE` before starting the backend. This enables demo seeders (`ReviewDataInitializer`, `NotificationDataInitializer`) that add sample testimonials from locked demo accounts and sample notifications. Reviews without a linked booking are labeled **Đánh giá mẫu** on the landing page and in review moderation, including samples retained from older databases. Use a fresh database without the `demo` profile for ordinary use without sample records.

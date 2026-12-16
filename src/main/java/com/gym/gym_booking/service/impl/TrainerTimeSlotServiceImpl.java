@@ -14,7 +14,7 @@ import com.gym.gym_booking.repository.TrainerTimeSlotRepository;
 import com.gym.gym_booking.repository.UserRepository;
 import com.gym.gym_booking.service.TrainerTimeSlotService;
 import com.gym.gym_booking.specification.TrainerTimeSlotSpecification;
-import jakarta.transaction.Transactional;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.Specification;

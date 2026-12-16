@@ -16,6 +16,28 @@ services:
       timeout: 5s
       retries: 5
 
+  backend:
+    profiles: ["full"]
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: gym-backend
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      - "8080:8080"
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB:-gym_booking_db}
+      SPRING_DATASOURCE_USERNAME: ${POSTGRES_USER:-postgres}
+      SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      GYM_JWT_SECRET: ${GYM_JWT_SECRET:-}
+      GYM_ADMIN_BOOTSTRAP_EMAIL: ${GYM_ADMIN_BOOTSTRAP_EMAIL:-}
+      GYM_ADMIN_BOOTSTRAP_PASSWORD: ${GYM_ADMIN_BOOTSTRAP_PASSWORD:-}
+      SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-}
+    volumes:
+      - uploads_data:/app/uploads
+
   frontend:
     image: node:22-alpine
     container_name: gym-frontend
@@ -31,4 +53,5 @@ services:
 
 volumes:
   postgres_data:
+  uploads_data:
   frontend_node_modules:
