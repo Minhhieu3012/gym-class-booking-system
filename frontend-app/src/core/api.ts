@@ -38,7 +38,6 @@ export const PUBLIC_ENDPOINTS = [
   "/rooms",
   "/reviews",
   "/classes",
-  "/upload",
 ];
 
 export function isPublicEndpoint(url: string): boolean {

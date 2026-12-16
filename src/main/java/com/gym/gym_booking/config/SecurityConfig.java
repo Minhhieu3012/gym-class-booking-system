@@ -2,6 +2,9 @@ package com.gym.gym_booking.config;
 
 import jakarta.servlet.http.HttpServletResponse;
 import java.util.Arrays;
+import java.util.List;
+
+import org.springframework.beans.factory.annotation.Value;
 
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -25,11 +28,15 @@ import com.gym.gym_booking.security.JWTAuthenticationFilter;
 public class SecurityConfig {
 
     private final JWTAuthenticationFilter jwtAuthenticationFilter;
+    private final List<String> allowedOrigins;
 
     public SecurityConfig(
-            JWTAuthenticationFilter jwtAuthenticationFilter
+            JWTAuthenticationFilter jwtAuthenticationFilter,
+            @Value("${gym.cors.allowed-origins:http://localhost:5173,http://localhost:5174}")
+            List<String> allowedOrigins
     ) {
         this.jwtAuthenticationFilter = jwtAuthenticationFilter;
+        this.allowedOrigins = allowedOrigins;
     }
 
     @Bean
@@ -76,9 +83,8 @@ public class SecurityConfig {
                                 "/auth/reset-password"
                         ).permitAll()
 
+                        .requestMatchers(HttpMethod.GET, "/uploads/**").permitAll()
                         .requestMatchers(
-                                "/upload",
-                                "/uploads/**",
                                 "/packages",
                                 "/packages/**",
                                 "/trainers",
@@ -89,12 +95,8 @@ public class SecurityConfig {
                                 "/class-types/**",
                                 "/classes",
                                 "/classes/**",
-                                "/class-bookings",
-                                "/class-bookings/**",
                                 "/reviews",
                                 "/reviews/**",
-                                "/notifications",
-                                "/notifications/**",
                                 "/ws",
                                 "/ws/**"
                         ).permitAll()
@@ -129,8 +131,8 @@ public class SecurityConfig {
         // Cho phép gửi kèm thông tin xác thực (token)
         config.setAllowCredentials(true); 
         
-        // Cho phép các cổng Vite của bạn truy cập
-        config.setAllowedOrigins(Arrays.asList("http://localhost:5173", "http://localhost:5174")); 
+        // Cho phép các origin được cấu hình truy cập
+        config.setAllowedOrigins(allowedOrigins);
         
         // Cho phép tất cả các header và method (GET, POST, PATCH,...)
         config.setAllowedHeaders(Arrays.asList("*"));

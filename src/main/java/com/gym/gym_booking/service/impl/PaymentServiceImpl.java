@@ -27,7 +27,7 @@ import com.gym.gym_booking.repository.TransactionRepository;
 import com.gym.gym_booking.repository.UserRepository;
 import com.gym.gym_booking.service.PaymentService;
 
-import jakarta.transaction.Transactional;
+import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class PaymentServiceImpl implements PaymentService {
@@ -172,7 +172,7 @@ public class PaymentServiceImpl implements PaymentService {
     ) {
 
         Transaction transaction =
-                transactionRepository.findById(transactionId)
+                transactionRepository.findByIdForUpdate(transactionId)
                         .orElseThrow(() ->
                                 new RuntimeException(
                                         "Transaction not found"

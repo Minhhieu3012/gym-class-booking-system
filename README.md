@@ -158,10 +158,9 @@ cd gym-class-booking-system
 
 #### 2. Start PostgreSQL
 
-Create the external volume that Compose uses, then start PostgreSQL. The volume name must match `docker-compose.yml`.
+Start PostgreSQL with Docker Compose (the `postgres_data` volume is created automatically):
 
 ```bash
-docker volume create gym-class-booking-system-dev-branch_postgres_data
 docker compose up -d postgres
 ```
 

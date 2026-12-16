@@ -303,7 +303,7 @@ public class AuthServiceImpl implements AuthService {
         return new LoginResponseDTO(
                 accessToken,
                 "Bearer",
-                3600L,
+                jwtService.getAccessExpirationSeconds(),
                 UserMapper.toResponse(user)
         );
     }

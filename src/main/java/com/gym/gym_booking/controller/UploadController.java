@@ -1,20 +1,19 @@
 package com.gym.gym_booking.controller;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
-import org.springframework.util.StringUtils;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 
 import java.io.IOException;
-import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
-import java.nio.file.StandardCopyOption;
 import java.time.Instant;
-import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
 
@@ -22,73 +21,91 @@ import java.util.UUID;
 @RequestMapping("/upload")
 public class UploadController {
 
-    private static final String UPLOAD_DIR = "uploads";
+    private static final Logger log = LoggerFactory.getLogger(UploadController.class);
     private static final long MAX_FILE_SIZE = 5 * 1024 * 1024; // 5MB
+
+    private final Path uploadRoot;
+
+    public UploadController(@Value("${gym.upload.dir:uploads}") String uploadDir) {
+        this.uploadRoot = Paths.get(uploadDir).toAbsolutePath().normalize();
+    }
 
     @PostMapping(consumes = {"multipart/form-data"})
     public ResponseEntity<Map<String, Object>> uploadFile(
             @RequestParam("file") MultipartFile file
     ) {
         if (file.isEmpty()) {
-            Map<String, Object> error = new HashMap<>();
-            error.put("message", "Vui lòng chọn một file để tải lên.");
-            return ResponseEntity.badRequest().body(error);
+            return ResponseEntity.badRequest()
+                    .body(Map.of("message", "Vui lòng chọn một file để tải lên."));
         }
 
         if (file.getSize() > MAX_FILE_SIZE) {
-            Map<String, Object> error = new HashMap<>();
-            error.put("message", "Kích thước ảnh không được vượt quá 5MB.");
-            return ResponseEntity.status(HttpStatus.valueOf(413)).body(error);
-        }
-
-        String contentType = file.getContentType();
-        if (contentType == null || !contentType.startsWith("image/")) {
-            Map<String, Object> error = new HashMap<>();
-            error.put("message", "Chỉ chấp nhận các định dạng file ảnh (JPEG, PNG, GIF, WEBP).");
-            return ResponseEntity.badRequest().body(error);
+            return ResponseEntity.status(HttpStatus.valueOf(413))
+                    .body(Map.of("message", "Kích thước ảnh không được vượt quá 5MB."));
         }
 
         try {
-            Path uploadPath = Paths.get(UPLOAD_DIR).toAbsolutePath().normalize();
-            if (!Files.exists(uploadPath)) {
-                Files.createDirectories(uploadPath);
+            byte[] content = file.getBytes();
+            DetectedImage image = detectImageType(content);
+            if (image == null) {
+                return ResponseEntity.badRequest()
+                        .body(Map.of("message", "Chỉ chấp nhận các định dạng file ảnh hợp lệ (JPEG, PNG, GIF, WEBP)."));
             }
 
-            String originalFilename = StringUtils.cleanPath(
-                    file.getOriginalFilename() != null ? file.getOriginalFilename() : "avatar.png"
-            );
-            // Replace unsafe characters
-            originalFilename = originalFilename.replaceAll("[^a-zA-Z0-9._-]", "_");
+            Files.createDirectories(uploadRoot);
 
-            String fileExtension = "";
-            int dotIndex = originalFilename.lastIndexOf('.');
-            if (dotIndex > 0) {
-                fileExtension = originalFilename.substring(dotIndex);
+            String newFilename = UUID.randomUUID() + image.extension();
+            Path destination = uploadRoot.resolve(newFilename).normalize();
+            if (!destination.startsWith(uploadRoot)) {
+                return ResponseEntity.badRequest()
+                        .body(Map.of("message", "Tên file không hợp lệ."));
             }
 
-            String newFilename = UUID.randomUUID().toString() + fileExtension;
-            Path destination = uploadPath.resolve(newFilename);
-
-            try (InputStream inputStream = file.getInputStream()) {
-                Files.copy(inputStream, destination, StandardCopyOption.REPLACE_EXISTING);
-            }
+            Files.write(destination, content);
 
             String fileDownloadUri = ServletUriComponentsBuilder.fromCurrentContextPath()
                     .path("/uploads/")
                     .path(newFilename)
                     .toUriString();
 
-            Map<String, Object> response = new HashMap<>();
-            response.put("imageUrl", fileDownloadUri);
-            response.put("format", contentType);
-            response.put("createdAt", Instant.now().toString());
-
-            return ResponseEntity.ok(response);
+            return ResponseEntity.ok(Map.of(
+                    "imageUrl", fileDownloadUri,
+                    "format", image.mimeType(),
+                    "createdAt", Instant.now().toString()
+            ));
 
         } catch (IOException e) {
-            Map<String, Object> error = new HashMap<>();
-            error.put("message", "Không thể lưu file trên máy chủ: " + e.getMessage());
-            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(error);
+            log.error("Failed to store uploaded image", e);
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                    .body(Map.of("message", "Không thể lưu file trên máy chủ. Vui lòng thử lại sau."));
         }
     }
+
+    private static DetectedImage detectImageType(byte[] data) {
+        if (data.length >= 3
+                && (data[0] & 0xFF) == 0xFF
+                && (data[1] & 0xFF) == 0xD8
+                && (data[2] & 0xFF) == 0xFF) {
+            return new DetectedImage(".jpg", "image/jpeg");
+        }
+        if (data.length >= 8
+                && (data[0] & 0xFF) == 0x89
+                && data[1] == 0x50 && data[2] == 0x4E && data[3] == 0x47
+                && data[4] == 0x0D && data[5] == 0x0A && data[6] == 0x1A && data[7] == 0x0A) {
+            return new DetectedImage(".png", "image/png");
+        }
+        if (data.length >= 6
+                && data[0] == 'G' && data[1] == 'I' && data[2] == 'F' && data[3] == '8'
+                && (data[4] == '7' || data[4] == '9') && data[5] == 'a') {
+            return new DetectedImage(".gif", "image/gif");
+        }
+        if (data.length >= 12
+                && data[0] == 'R' && data[1] == 'I' && data[2] == 'F' && data[3] == 'F'
+                && data[8] == 'W' && data[9] == 'E' && data[10] == 'B' && data[11] == 'P') {
+            return new DetectedImage(".webp", "image/webp");
+        }
+        return null;
+    }
+
+    private record DetectedImage(String extension, String mimeType) {}
 }

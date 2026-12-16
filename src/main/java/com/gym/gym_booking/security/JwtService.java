@@ -46,6 +46,10 @@ public class JwtService {
                 .compact();
     }
 
+    public long getAccessExpirationSeconds() {
+        return accessExpiration / 1000L;
+    }
+
     public String extractUsername(String token) {
         return extractAllClaims(token).getSubject();
     }

@@ -22,6 +22,8 @@ import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.time.LocalDateTime;
 import java.util.*;
@@ -274,28 +276,30 @@ public class ChatServiceImpl implements ChatService {
                 .readAt(saved.getReadAt())
                 .build();
 
-        // 1. Đẩy tin nhắn tới người nhận qua /user/queue/messages
-        messagingTemplate.convertAndSendToUser(
-                receiver.getEmail(),
-                "/queue/messages",
-                dto
-        );
+        String receiverEmail = receiver.getEmail();
+        String senderEmail = sender.getEmail();
 
-        // 2. Đẩy tin nhắn xác nhận lại cho chính người gửi qua /user/queue/messages
-        messagingTemplate.convertAndSendToUser(
-                sender.getEmail(),
-                "/queue/messages",
-                dto
-        );
-
-        // 3. Đẩy thông báo xác nhận thành công tới kênh /user/queue/ack của người gửi
-        messagingTemplate.convertAndSendToUser(
-                sender.getEmail(),
-                "/queue/ack",
-                dto
-        );
+        // Chỉ đẩy WebSocket sau khi DB transaction commit để tránh gửi tin nhắn "ma" nếu rollback.
+        runAfterCommit(() -> {
+            messagingTemplate.convertAndSendToUser(receiverEmail, "/queue/messages", dto);
+            messagingTemplate.convertAndSendToUser(senderEmail, "/queue/messages", dto);
+            messagingTemplate.convertAndSendToUser(senderEmail, "/queue/ack", dto);
+        });
 
         return dto;
+    }
+
+    private void runAfterCommit(Runnable action) {
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    action.run();
+                }
+            });
+        } else {
+            action.run();
+        }
     }
 
     @Override

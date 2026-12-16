@@ -47,3 +47,7 @@ structure-dev.txt
 # OS generated files
 .DS_Store
 Thumbs.db
+
+# Runtime user uploads
+uploads/*
+!uploads/.gitkeep

@@ -6,6 +6,10 @@ spring:
       "[mail.smtp.writetimeout]": 5000
   application:
     name: gym-booking
+  servlet:
+    multipart:
+      max-file-size: 5MB
+      max-request-size: 6MB
 
   datasource:
     url: jdbc:postgresql://localhost:5433/gym_booking_db

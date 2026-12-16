@@ -2,6 +2,7 @@ package com.gym.gym_booking.config;
 
 import com.gym.gym_booking.security.CustomUserDetailsService;
 import com.gym.gym_booking.security.JwtService;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.messaging.Message;
 import org.springframework.messaging.MessageChannel;
@@ -24,17 +25,24 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
 
     private final JwtService jwtService;
     private final CustomUserDetailsService userDetailsService;
+    private final java.util.List<String> allowedOrigins;
 
-    public WebSocketConfig(JwtService jwtService, CustomUserDetailsService userDetailsService) {
+    public WebSocketConfig(
+            JwtService jwtService,
+            CustomUserDetailsService userDetailsService,
+            @Value("${gym.cors.allowed-origins:http://localhost:5173,http://localhost:5174}")
+            java.util.List<String> allowedOrigins
+    ) {
         this.jwtService = jwtService;
         this.userDetailsService = userDetailsService;
+        this.allowedOrigins = allowedOrigins;
     }
 
     @Override
     public void registerStompEndpoints(StompEndpointRegistry registry) {
         // Đăng ký endpoint /ws cho STOMP client (có SockJS fallback)
         registry.addEndpoint("/ws")
-                .setAllowedOriginPatterns("*")
+                .setAllowedOrigins(allowedOrigins.toArray(String[]::new))
                 .withSockJS();
     }
 
